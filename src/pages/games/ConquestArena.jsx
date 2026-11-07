@@ -22,6 +22,8 @@ import {
   baseOf,
   buildingMaxHp,
   canAfford,
+  GOLD_POWERS,
+  tributeCost,
   canPlace,
   conquestScore,
   conquestSnapshot,
@@ -136,7 +138,7 @@ export default function ConquestArena({ config, onExit, onSave }) {
   const boxRef = useRef(null);
   const keysRef = useRef(new Set());
   const pointerRef = useRef({ vx: VW / 2, vy: VH / 2, inside: false });
-  const lastClickRef = useRef({ t: 0, type: null });
+  const lastClickRef = useRef({ t: 0, id: null });
   const pausedRef = useRef(false);
   const alertRef = useRef(null);
   const [hud, setHud] = useState(null);
@@ -182,6 +184,9 @@ export default function ConquestArena({ config, onExit, onSave }) {
           }
         : null,
       idle: st.units.filter((u) => u.owner === mine && u.type === 'aldeano' && u.order.k === 'idle').length,
+      fire: !!pl.fire,
+      mercIn: Math.max(0, Math.ceil((pl.mercAt || 0) - st.t)),
+      tribute: tributeCost(pl),
       over: st.over,
       winner: st.winner,
       points: st.points || 0,
@@ -246,6 +251,7 @@ export default function ConquestArena({ config, onExit, onSave }) {
         }
         if (cmd.k === 'train' && !canAfford(pl.res, UNITS[cmd.unit].cost)) return toast('Faltan recursos.', 'warn');
         if (cmd.k === 'age' && !canAfford(pl.res, AGES[pl.age + 1]?.cost || {})) return toast('Faltan recursos.', 'warn');
+        if ((cmd.k === 'mercs' || cmd.k === 'fire') && !canAfford(pl.res, GOLD_POWERS[cmd.k].cost)) return toast('Falta oro.', 'warn');
         link?.send('sure', { t: 'c', c: cmd });
       }
       window.setTimeout(syncHud, 60);
@@ -369,6 +375,13 @@ export default function ConquestArena({ config, onExit, onSave }) {
           }
           if (ev.k === 'age' && ev.owner === mine) toast(`¡Llegaste a la ${AGES[ev.age].name}!`, 'good');
           if (ev.k === 'age' && ev.owner !== mine) toast(`${st.players[ev.owner].name} subió a la ${AGES[ev.age].name}.`);
+          if (ev.k === 'mercs') toast(ev.owner === mine ? '¡Llegaron tus mercenarios!' : `${st.players[ev.owner].name} contrató mercenarios.`, ev.owner === mine ? 'good' : 'warn');
+          if (ev.k === 'fire')
+            toast(
+              ev.owner === mine ? '¡Tus torres y tu castillo ahora lanzan flechas de fuego!' : `${st.players[ev.owner].name} compró flechas de fuego.`,
+              ev.owner === mine ? 'good' : 'warn',
+            );
+          if (ev.k === 'tribute' && ev.owner === mine) toast(`${st.players[1 - mine].name} aceptó el tributo: retira su ejército y no te ataca por 2:30.`, 'good');
           if (ev.k === 'built' && ev.owner === mine && ev.type !== 'casa' && ev.type !== 'granja') toast(`${BUILDINGS[ev.type].name} terminado.`);
           if (ev.k === 'over' && host) {
             if (online) link?.send('sure', { t: 'over', winner: ev.winner });
@@ -583,7 +596,7 @@ export default function ConquestArena({ config, onExit, onSave }) {
     if (!box || e.button !== 0) return;
     const st = stRef.current;
     const cam = camRef.current;
-    const big = Math.abs(box.x1 - box.x0) > 6 || Math.abs(box.y1 - box.y0) > 6;
+    const big = Math.abs(box.x1 - box.x0) > 12 || Math.abs(box.y1 - box.y0) > 12;
     if (big) {
       const x0 = cam.x + Math.min(box.x0, box.x1) / cam.z;
       const x1 = cam.x + Math.max(box.x0, box.x1) / cam.z;
@@ -601,16 +614,14 @@ export default function ConquestArena({ config, onExit, onSave }) {
     const wy = cam.y + box.y1 / cam.z;
     const hit = pickAt(wx, wy);
     const now = performance.now();
-    if (hit && hit.kind === 'u' && hit.owner === mine && now - lastClickRef.current.t < 340 && lastClickRef.current.type === hit.type) {
+    if (hit && hit.kind === 'u' && hit.owner === mine && now - lastClickRef.current.t < 300 && lastClickRef.current.id === hit.id) {
       const same = st.units.filter((u) => u.owner === mine && u.type === hit.type && u.x >= cam.x && u.x <= cam.x + VW / cam.z && u.y >= cam.y && u.y <= cam.y + VH / cam.z);
       selectOnly(same.map((u) => u.id));
-      lastClickRef.current = { t: 0, type: null };
+      if (same.length > 1) toast(`Doble clic: seleccionaste ${same.length} ${UNITS[hit.type].name.toLowerCase()}s de la pantalla.`);
+      lastClickRef.current = { t: 0, id: null };
       return;
     }
-    lastClickRef.current = {
-      t: now,
-      type: hit?.kind === 'u' ? hit.type : null,
-    };
+    lastClickRef.current = { t: now, id: hit?.kind === 'u' ? hit.id : null };
     if (!hit) {
       if (!box.shift) selectOnly([]);
       return;
@@ -867,6 +878,37 @@ export default function ConquestArena({ config, onExit, onSave }) {
               poor: !canAfford(hud.res, next.cost),
               title: `Sube a la ${next.name} en ${next.time} s. Desbloquea nuevas tropas y edificios.`,
               run: () => issue({ k: 'age', bid: building.id }),
+            });
+          actions.push({
+            key: 'mercs',
+            label: GOLD_POWERS.mercs.name,
+            icon: '🛡',
+            cost: GOLD_POWERS.mercs.cost,
+            locked: hud.mercIn > 0 ? `Listos en ${hud.mercIn} s` : null,
+            disabled: hud.mercIn > 0,
+            poor: !canAfford(hud.res, GOLD_POWERS.mercs.cost),
+            title: `${GOLD_POWERS.mercs.name}: ${GOLD_POWERS.mercs.text}`,
+            run: () => issue({ k: 'mercs', bid: building.id }),
+          });
+          if (!hud.fire)
+            actions.push({
+              key: 'fire',
+              label: GOLD_POWERS.fire.name,
+              icon: '🔥',
+              cost: GOLD_POWERS.fire.cost,
+              poor: !canAfford(hud.res, GOLD_POWERS.fire.cost),
+              title: `${GOLD_POWERS.fire.name}: ${GOLD_POWERS.fire.text}`,
+              run: () => issue({ k: 'fire', bid: building.id }),
+            });
+          if (!online)
+            actions.push({
+              key: 'tribute',
+              label: GOLD_POWERS.tribute.name,
+              icon: '🤝',
+              cost: hud.tribute,
+              poor: !canAfford(hud.res, hud.tribute),
+              title: `${GOLD_POWERS.tribute.name}: ${GOLD_POWERS.tribute.text}`,
+              run: () => issue({ k: 'tribute' }),
             });
         }
       }
@@ -1290,6 +1332,7 @@ const ConquestHelp = memo(function ConquestHelp({ online }) {
           </li>
           <li>Construye un cuartel, entrena lanceros y sube a la Edad Feudal desde el castillo.</li>
           <li>Junta un ejército y derriba el castillo enemigo. Si cae el tuyo, pierdes.</li>
+          <li>¿Viene una horda? Selecciona tu castillo y usa el oro: mercenarios al instante, flechas de fuego para tus torres o, contra Fifo, un tributo para que se retire.</li>
         </ol>
         <p>Lancero le gana a caballero, caballero a arquero y arquero a lancero. La catapulta derriba edificios.</p>
       </div>

@@ -274,6 +274,22 @@ export function unitRange(st, owner, type) {
   return UNITS[type].range + (tribeOf(st, owner).range?.[type] || 0);
 }
 
+export const GOLD_POWERS = {
+  mercs: { name: 'Mercenarios', cost: { gold: 120 }, cooldown: 75, text: 'Llegan 3 soldados al instante, aunque no tengas casas.' },
+  fire: { name: 'Flechas de fuego', cost: { gold: 150 }, text: 'Tu castillo y tus torres pegan más fuerte y disparan más rápido. Se compra una sola vez.' },
+  tribute: {
+    name: 'Pagar tributo',
+    cost: { gold: 150 },
+    extra: 75,
+    truce: 150,
+    text: 'Fifo retira su ejército y no te ataca por 2 minutos y medio. Cada tributo cuesta 75 de oro más.',
+  },
+};
+
+export function tributeCost(pl) {
+  return { gold: GOLD_POWERS.tribute.cost.gold + GOLD_POWERS.tribute.extra * (pl.tributes || 0) };
+}
+
 export const CONQUEST_MAPS = {
   pradera: {
     name: 'Pradera',
@@ -298,6 +314,8 @@ export const CONQUEST_LEVELS = {
     firstAttack: 540,
     every: 200,
     wave: 4,
+    maxWave: 7,
+    waveGrow: 1,
     maxAge: 2,
     towers: 0,
     barracks: 1,
@@ -306,15 +324,17 @@ export const CONQUEST_LEVELS = {
   },
   medio: {
     label: 'Medio',
-    gather: 1,
-    vills: 18,
-    firstAttack: 360,
-    every: 150,
-    wave: 6,
+    gather: 0.9,
+    vills: 16,
+    firstAttack: 480,
+    every: 190,
+    wave: 5,
+    maxWave: 11,
+    waveGrow: 1,
     maxAge: 3,
     towers: 1,
     barracks: 1,
-    think: 0.8,
+    think: 1,
     bonus: 1.5,
   },
   dificil: {
@@ -324,6 +344,8 @@ export const CONQUEST_LEVELS = {
     firstAttack: 260,
     every: 110,
     wave: 8,
+    maxWave: 22,
+    waveGrow: 2,
     maxAge: 3,
     towers: 2,
     barracks: 2,
@@ -547,6 +569,9 @@ export function createConquest(config) {
       vis: new Uint8Array(N),
       explored: new Uint8Array(N),
       stats: { kills: 0, lost: 0, razed: 0, gathered: 0, trained: 0 },
+      fire: false,
+      mercAt: 0,
+      tributes: 0,
       color: PLAYER_COLORS[p],
     })),
     bots: {},
@@ -1439,10 +1464,11 @@ function updateBuilding(st, b, dt) {
         }
       }
       if (best) {
-        b.cd = def.shoot.cd;
+        b.cd = def.shoot.cd * (pl.fire ? 0.66 : 1);
         const c = entCenter(b);
-        const atk = def.shoot.atk + (b.type === 'castillo' ? tribeOf(st, b.owner).castleAtk || 0 : 0);
+        const atk = def.shoot.atk + (b.type === 'castillo' ? tribeOf(st, b.owner).castleAtk || 0 : 0) + (pl.fire ? 4 : 0);
         fireMissile(st, 'arrow', b.owner, { x: c.x, y: c.y - TILE * 0.8 }, best, (t) => Math.max(1, atk - (t.kind === 'u' ? UNITS[t.type].armor : 0)), 0);
+        if (pl.fire) st.missiles[st.missiles.length - 1].fire = true;
       } else b.cd = 0.3;
     }
   }
@@ -1867,6 +1893,50 @@ export function applyCommand(st, owner, cmd) {
       b.aging = { t: 0, total: next.time, age: pl.age + 1 };
       return null;
     }
+    case 'mercs': {
+      const b = st.ents.get(cmd.bid);
+      if (!b || b.owner !== owner || b.type !== 'castillo' || !b.done) return null;
+      if (st.t < pl.mercAt) return 'Los mercenarios todavía no están listos.';
+      if (!canAfford(pl.res, GOLD_POWERS.mercs.cost)) return 'Falta oro.';
+      pay(pl.res, GOLD_POWERS.mercs.cost);
+      pl.mercAt = st.t + GOLD_POWERS.mercs.cooldown;
+      const squad = pl.age >= 2 ? ['lancero', 'lancero', 'arquero'] : ['lancero', 'lancero', 'lancero'];
+      squad.forEach((type) => spawnFrom(st, b, type));
+      refreshPop(st);
+      st.events.push({ k: 'mercs', owner });
+      return null;
+    }
+    case 'fire': {
+      if (pl.fire) return null;
+      if (!canAfford(pl.res, GOLD_POWERS.fire.cost)) return 'Falta oro.';
+      pay(pl.res, GOLD_POWERS.fire.cost);
+      pl.fire = true;
+      st.events.push({ k: 'fire', owner });
+      return null;
+    }
+    case 'tribute': {
+      const foe = 1 - owner;
+      const bot = st.bots[foe];
+      if (!bot) return 'Solo se le puede pagar tributo a Fifo.';
+      const cost = tributeCost(pl);
+      if (!canAfford(pl.res, cost)) return 'Falta oro.';
+      pay(pl.res, cost);
+      pl.tributes = (pl.tributes || 0) + 1;
+      bot.truceUntil = st.t + GOLD_POWERS.tribute.truce;
+      bot.nextAttack = Math.max(bot.nextAttack, bot.truceUntil);
+      const home = st.buildings.find((x) => x.owner === foe && x.type === 'castillo');
+      if (home) {
+        const c = entCenter(home);
+        st.units
+          .filter((u) => u.owner === foe && UNITS[u.type].military)
+          .forEach((u) => {
+            u.order = { k: 'move', x: c.x, y: c.y };
+            goToPoint(st, u, c.x + (Math.random() - 0.5) * TILE * 6, c.y + (Math.random() - 0.5) * TILE * 6);
+          });
+      }
+      st.events.push({ k: 'tribute', owner, until: bot.truceUntil });
+      return null;
+    }
     case 'cancelAge': {
       const b = st.ents.get(cmd.bid);
       if (!b || b.owner !== owner || !b.aging) return null;
@@ -2077,6 +2147,8 @@ function botThink(st, p) {
   }
 
   const home = st.units.filter((u) => u.owner === foe && Math.hypot(u.x - center(cx), u.y - center(cy)) < TILE * 13);
+  if (pl.level !== 'facil' && pl.age >= 2 && !pl.fire && pl.res.gold >= 260) applyCommand(st, p, { k: 'fire' });
+  if (pl.level === 'dificil' && home.length >= 4 && army.length < home.length && st.t >= pl.mercAt && pl.res.gold >= 120) applyCommand(st, p, { k: 'mercs', bid: castle.id });
   const foeArmy = st.units.filter((u) => u.owner === foe && UNITS[u.type].military);
   const counts = { lancero: 0, arquero: 0, caballero: 0 };
   foeArmy.forEach((u) => {
@@ -2125,10 +2197,15 @@ function botThink(st, p) {
   }
 
   const capped = pl.pop >= Math.min(POP_MAX, pl.popCap) - 1 && army.length >= 8;
-  if (enemyCastle && (st.t >= bot.nextAttack || army.length >= 22 || capped) && army.length >= Math.min(bot.wave, capped ? 8 : 20)) {
+  const truce = st.t < (bot.truceUntil || 0);
+  const need = Math.min(bot.wave, capped ? 8 : L.maxWave);
+  if (enemyCastle && !truce && (st.t >= bot.nextAttack || army.length >= L.maxWave + 6 || capped) && army.length >= need) {
     const c = entCenter(enemyCastle);
-    const ids = army.filter((u) => u.order.k === 'idle' || u.order.k === 'move').map((u) => u.id);
-    if (ids.length >= Math.min(bot.wave, capped ? 8 : 20) * 0.7) {
+    const ids = army
+      .filter((u) => u.order.k === 'idle' || u.order.k === 'move')
+      .slice(0, L.maxWave)
+      .map((u) => u.id);
+    if (ids.length >= need * 0.7) {
       applyCommand(st, p, {
         k: 'amove',
         ids,
@@ -2136,13 +2213,13 @@ function botThink(st, p) {
         y: c.y + (p === 0 ? TILE * 2 : -TILE * 2),
       });
       bot.nextAttack = st.t + L.every;
-      bot.wave += 2;
+      bot.wave += L.waveGrow;
     }
   }
   army
     .filter((u) => u.order.k === 'idle' && Math.hypot(u.x - center(cx), u.y - center(cy)) > TILE * 18)
     .forEach((u) => {
-      if (enemyCastle && army.length >= 4) {
+      if (enemyCastle && army.length >= 4 && !truce) {
         const c = entCenter(enemyCastle);
         u.order = { k: 'amove', x: c.x, y: c.y };
         goToPoint(st, u, c.x, c.y);
@@ -2197,8 +2274,11 @@ export function conquestSnapshot(st) {
       pl.stats.razed,
       pl.stats.gathered,
       pl.alive ? 1 : 0,
+      pl.fire ? 1 : 0,
+      Math.max(0, Math.ceil(pl.mercAt - st.t)),
+      pl.tributes || 0,
     ]),
-    m: st.missiles.map((m) => [m.kind === 'rock' ? 1 : 0, Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty)]),
+    m: st.missiles.map((m) => [m.kind === 'rock' ? 1 : m.fire ? 2 : 0, Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty)]),
   };
 }
 
@@ -2325,8 +2405,11 @@ export function applyConquestSnapshot(st, snap) {
   });
   st.buildings = buildings;
 
-  snap.p.forEach(([food, wood, gold, age, pop, popCap, kills, razed, gathered, alive], p) => {
+  snap.p.forEach(([food, wood, gold, age, pop, popCap, kills, razed, gathered, alive, fire, mercIn, tributes], p) => {
     const pl = st.players[p];
+    pl.fire = !!fire;
+    pl.mercAt = snap.t + (mercIn || 0);
+    pl.tributes = tributes || 0;
     pl.res = { food, wood, gold };
     pl.age = age;
     pl.pop = pop;
@@ -2336,8 +2419,9 @@ export function applyConquestSnapshot(st, snap) {
     pl.stats.gathered = gathered;
     pl.alive = !!alive;
   });
-  st.missiles = snap.m.map(([rock, x, y, tx, ty]) => ({
-    kind: rock ? 'rock' : 'arrow',
+  st.missiles = snap.m.map(([kind, x, y, tx, ty]) => ({
+    kind: kind === 1 ? 'rock' : 'arrow',
+    fire: kind === 2,
     x,
     y,
     tx,

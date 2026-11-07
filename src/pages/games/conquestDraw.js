@@ -1200,7 +1200,13 @@ function drawMissile(ctx, m) {
   ctx.save();
   ctx.translate(m.x, m.y);
   ctx.rotate(a);
-  ctx.strokeStyle = '#5a3a22';
+  if (m.fire) {
+    ctx.fillStyle = 'rgba(255,140,40,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-4, 0, 9, 3.6, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.strokeStyle = m.fire ? '#ff7a1a' : '#5a3a22';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(-8, 0);
