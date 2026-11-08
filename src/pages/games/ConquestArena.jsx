@@ -23,6 +23,8 @@ import {
   buildingMaxHp,
   canAfford,
   GOLD_POWERS,
+  MARKET,
+  WONDER_TIME,
   tributeCost,
   canPlace,
   conquestScore,
@@ -35,7 +37,7 @@ import {
   unitMaxHp,
   unitRange,
 } from './conquestEngine';
-import { buildingSprite, drawMinimap, drawWorld, makeTerrain, unitSprite, unitVisible } from './conquestDraw';
+import { buildingSprite, drawMinimap, drawWorld, makeTerrain, resetDrawCaches, unitSprite, unitVisible } from './conquestDraw';
 
 const RES_LABEL = { food: 'Comida', wood: 'Madera', gold: 'Oro' };
 
@@ -187,6 +189,8 @@ export default function ConquestArena({ config, onExit, onSave }) {
       fire: !!pl.fire,
       mercIn: Math.max(0, Math.ceil((pl.mercAt || 0) - st.t)),
       tribute: tributeCost(pl),
+      wonders: st.buildings.filter((b) => b.type === 'maravilla' && b.done && b.wonderT).map((b) => ({ owner: b.owner, left: Math.max(0, WONDER_TIME - b.wonderT) })),
+      rivals: st.players.map((p, i) => ({ i, name: p.name, tribe: p.tribe, color: p.color, alive: p.alive })).filter((r) => r.i !== mine),
       over: st.over,
       winner: st.winner,
       points: st.points || 0,
@@ -277,7 +281,7 @@ export default function ConquestArena({ config, onExit, onSave }) {
     const st = createConquest(config);
     stRef.current = st;
     terrainRef.current = makeTerrain(st);
-    const b = baseOf(mine);
+    const b = baseOf(st, mine);
     centerOn((b.x + 0.5) * TILE + (mine === 0 ? 120 : -120), (b.y + 0.5) * TILE + (mine === 0 ? -80 : 80));
     syncHud();
     const t = window.setInterval(syncHud, 220);
@@ -340,6 +344,12 @@ export default function ConquestArena({ config, onExit, onSave }) {
     canvas.width = VW * dpr;
     canvas.height = VH * dpr;
     const ctx = canvas.getContext('2d');
+    const restore = () => {
+      resetDrawCaches();
+      iconCache.clear();
+      if (stRef.current) terrainRef.current = makeTerrain(stRef.current);
+    };
+    canvas.addEventListener('contextrestored', restore);
     const mini = miniRef.current;
     mini.width = MINI_W;
     mini.height = MINI_H;
@@ -368,7 +378,11 @@ export default function ConquestArena({ config, onExit, onSave }) {
         const events = st.events;
         st.events = [];
         events.forEach((ev) => {
-          if (host && online && (ev.owner === 1 - mine || ev.k === 'over')) link?.send('sure', { t: 'ev', e: ev });
+          if (host && online && !(ev.owner === mine && ['alert', 'built', 'bounty', 'chest', 'trained', 'tribute'].includes(ev.k))) link?.send('sure', { t: 'ev', e: ev });
+          if (ev.k === 'eliminated' && st.players[ev.owner]) {
+            st.players[ev.owner].alive = false;
+            st.players[ev.owner].killedBy = ev.killer;
+          }
           if (ev.k === 'alert' && ev.owner === mine) {
             alertRef.current = { x: ev.x, y: ev.y };
             toast('¡Te están atacando! Presiona Espacio para ir.', 'danger');
@@ -381,7 +395,26 @@ export default function ConquestArena({ config, onExit, onSave }) {
               ev.owner === mine ? '¡Tus torres y tu castillo ahora lanzan flechas de fuego!' : `${st.players[ev.owner].name} compró flechas de fuego.`,
               ev.owner === mine ? 'good' : 'warn',
             );
-          if (ev.k === 'tribute' && ev.owner === mine) toast(`${st.players[1 - mine].name} aceptó el tributo: retira su ejército y no te ataca por 2:30.`, 'good');
+          if (ev.k === 'tribute' && ev.owner === mine) toast('Los reinos de Fifo aceptaron el tributo: retiran sus ejércitos y no te atacan por 2:30.', 'good');
+          if (ev.k === 'bounty' && ev.owner === mine) st.fx.push({ k: 'gold', x: ev.x, y: ev.y, text: `+${ev.gold} oro`, t: 0, life: 1.3 });
+          if (ev.k === 'chest' && ev.owner === mine) {
+            st.fx.push({ k: 'gold', x: ev.x, y: ev.y, text: `+${ev.gold} oro`, t: 0, life: 1.6 });
+            toast(`¡Encontraste un cofre del tesoro! +${ev.gold} de oro.`, 'good');
+          }
+          if (ev.k === 'eliminated' && ev.owner !== mine) {
+            const killer = st.players[ev.killer];
+            toast(
+              ev.killer === mine
+                ? `¡Conquistaste el reino de ${st.players[ev.owner].name}!`
+                : `${st.players[ev.owner].name} fue conquistado${killer ? ` por ${killer.name}` : ''}.`,
+              ev.killer === mine ? 'good' : 'info',
+            );
+          }
+          if (ev.k === 'wonder')
+            toast(
+              ev.owner === mine ? '¡Tu Maravilla está en pie! Si aguanta 3 minutos, ganas.' : `${st.players[ev.owner].name} terminó una Maravilla: destrúyela antes de 3 minutos.`,
+              ev.owner === mine ? 'good' : 'danger',
+            );
           if (ev.k === 'built' && ev.owner === mine && ev.type !== 'casa' && ev.type !== 'granja') toast(`${BUILDINGS[ev.type].name} terminado.`);
           if (ev.k === 'over' && host) {
             if (online) link?.send('sure', { t: 'over', winner: ev.winner });
@@ -449,7 +482,10 @@ export default function ConquestArena({ config, onExit, onSave }) {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      canvas.removeEventListener('contextrestored', restore);
+    };
   }, [config, online, host, mine, link, finish, toast]);
 
   const viewPoint = (e) => {
@@ -532,6 +568,8 @@ export default function ConquestArena({ config, onExit, onSave }) {
   const onPointerDown = (e) => {
     const st = stRef.current;
     if (!st || st.over) return;
+    e.preventDefault();
+    window.getSelection?.()?.removeAllRanges();
     const { vx, vy } = viewPoint(e);
     const cam = camRef.current;
     const wx = cam.x + vx / cam.z;
@@ -824,7 +862,7 @@ export default function ConquestArena({ config, onExit, onSave }) {
 
   const st = stRef.current;
   const me = st?.players[mine];
-  const foe = st?.players[1 - mine];
+  const foe = st?.players[me?.killedBy ?? -1] || st?.players.find((p, i) => i !== mine && p.alive) || st?.players[1 - mine];
   const sel = hud?.sel || [];
   const mineSel = sel.filter((e) => e.owner === mine);
   const units = mineSel.filter((e) => e.kind === 'u');
@@ -837,6 +875,28 @@ export default function ConquestArena({ config, onExit, onSave }) {
   if (hud && me) {
     if (building && building.owner === mine) {
       const def = BUILDINGS[building.type];
+      if (building.done && building.type === 'mercado')
+        ['food', 'wood'].forEach((res) => {
+          const name = RES_LABEL[res].toLowerCase();
+          actions.push({
+            key: `sell-${res}`,
+            label: `Vender ${MARKET.lot} de ${name}`,
+            icon: '💰',
+            cost: { [res]: MARKET.lot },
+            poor: hud.res[res] < MARKET.lot,
+            title: `Vende ${MARKET.lot} de ${name} y recibe ${MARKET.sell} de oro.`,
+            run: () => issue({ k: 'trade', bid: building.id, res, sell: true }),
+          });
+          actions.push({
+            key: `buy-${res}`,
+            label: `Comprar ${MARKET.lot} de ${name}`,
+            icon: '🛒',
+            cost: { gold: MARKET.buy },
+            poor: hud.res.gold < MARKET.buy,
+            title: `Paga ${MARKET.buy} de oro y recibe ${MARKET.lot} de ${name}.`,
+            run: () => issue({ k: 'trade', bid: building.id, res, sell: false }),
+          });
+        });
       if (!building.done)
         actions.push({
           key: 'cancel',
@@ -988,9 +1048,22 @@ export default function ConquestArena({ config, onExit, onSave }) {
             </div>
           )}
           <div className="conq__foe">
-            <span style={{ '--c': foe?.color }}>
-              vs {foe?.name} · {TRIBES[foe?.tribe]?.name}
-            </span>
+            {(hud?.wonders || []).map((w) => (
+              <span key={`w${w.owner}`} className="conq__wonder" style={{ '--c': st.players[w.owner].color }} title="Si la Maravilla aguanta, ese reino gana">
+                Maravilla {fmtClock(w.left)}
+              </span>
+            ))}
+            {(hud?.rivals || []).map((r) => (
+              <span
+                key={r.i}
+                className={r.alive ? 'conq__rival' : 'conq__rival is-out'}
+                style={{ '--c': r.color }}
+                title={r.alive ? `${r.name} · ${TRIBES[r.tribe]?.name}` : `${r.name} fue conquistado`}
+              >
+                <i aria-hidden="true" />
+                {r.name} · {TRIBES[r.tribe]?.name}
+              </span>
+            ))}
           </div>
           <div className="bomb__tools">
             {!online && (
@@ -1219,12 +1292,25 @@ export default function ConquestArena({ config, onExit, onSave }) {
         {(hud?.over || lost) && (
           <div className="cats__over">
             <img src={fifo} alt="" className={won && !lost ? 'game-intro__fifo game-intro__fifo--party' : 'game-intro__fifo'} />
-            <h2>{lost && !hud?.over ? 'Tu compañero salió de la partida' : won ? '¡Conquistaste el reino!' : `${foe?.name} conquistó tu castillo`}</h2>
+            <h2>
+              {lost && !hud?.over
+                ? 'Tu compañero salió de la partida'
+                : won
+                  ? st?.wonderWin
+                    ? '¡Tu Maravilla resistió y ganaste!'
+                    : st?.count > 2
+                      ? '¡Conquistaste todos los reinos!'
+                      : '¡Conquistaste el reino!'
+                  : st?.wonderWin
+                    ? `La Maravilla de ${st.players[hud.winner]?.name} resistió`
+                    : `${foe?.name} conquistó tu castillo`}
+            </h2>
             {hud?.over && (
               <>
                 <p className="game-score">{hud.points} pts</p>
                 <p>
-                  {me?.stats.kills} enemigos derrotados · {me?.stats.razed} edificios destruidos · {me?.stats.gathered} recursos recolectados · {fmtClock(hud.t)}
+                  {me?.stats.kills} enemigos derrotados · {me?.stats.razed} edificios destruidos · {me?.stats.bounty || 0} de oro en botín · {me?.stats.gathered} recursos
+                  recolectados · {fmtClock(hud.t)}
                 </p>
               </>
             )}
@@ -1333,6 +1419,9 @@ const ConquestHelp = memo(function ConquestHelp({ online }) {
           <li>Construye un cuartel, entrena lanceros y sube a la Edad Feudal desde el castillo.</li>
           <li>Junta un ejército y derriba el castillo enemigo. Si cae el tuyo, pierdes.</li>
           <li>¿Viene una horda? Selecciona tu castillo y usa el oro: mercenarios al instante, flechas de fuego para tus torres o, contra Fifo, un tributo para que se retire.</li>
+          <li>Cada enemigo o edificio que destruyes te da oro de botín, y los cofres del tesoro del mapa dan oro al pasar por encima.</li>
+          <li>¿Te falta oro? Construye un mercado y vende comida o madera.</li>
+          <li>En la Edad Imperial aparecen los campeones y la Maravilla: si la terminas y aguanta 3 minutos en pie, ganas aunque queden reinos vivos.</li>
         </ol>
         <p>Lancero le gana a caballero, caballero a arquero y arquero a lancero. La catapulta derriba edificios.</p>
       </div>

@@ -12,8 +12,8 @@ import ConquestArena from './ConquestArena';
 const MODES = [
   {
     key: 'bot',
-    title: 'Contra Fifo',
-    text: 'Tú contra el reino de Fifo, con la dificultad que elijas.',
+    title: 'Contra bots',
+    text: 'Tú contra 1, 2 o 3 reinos rivales, con la dificultad que elijas.',
   },
   {
     key: 'online',
@@ -30,6 +30,12 @@ const JOIN_ERRORS = {
 const CONNECT_LIMIT = 15000;
 const NO_LINK = 'No se pudo conectar directo con tu compañero. Prueben los dos en la misma red y sin VPN.';
 const PREVIEW_SEED = 2026;
+const BOT_NAMES = ['Fifo', 'Luna', 'Toby'];
+const RIVAL_OPTIONS = [
+  { n: 1, label: '1 rival' },
+  { n: 2, label: '2 rivales' },
+  { n: 3, label: '3 rivales' },
+];
 
 function TribeFace({ tribe, color, size = 44 }) {
   const ref = useRef(null);
@@ -73,25 +79,25 @@ function TribePicker({ label, value, onChange, color, allowRandom }) {
   );
 }
 
-function MapPreview({ mapKey }) {
+function MapPreview({ mapKey, count }) {
   const ref = useRef(null);
   useEffect(() => {
     const c = ref.current;
     c.width = 144;
     c.height = 96;
-    drawMapPreview(c.getContext('2d'), previewConquestMap(PREVIEW_SEED, mapKey), 144, 96);
-  }, [mapKey]);
+    drawMapPreview(c.getContext('2d'), previewConquestMap(PREVIEW_SEED, mapKey, count), 144, 96);
+  }, [mapKey, count]);
   return <canvas ref={ref} className="conq-setup__map-img" aria-hidden="true" />;
 }
 
-function MapPicker({ value, onChange }) {
+function MapPicker({ value, onChange, count = 2 }) {
   return (
     <div className="cats__picker">
       <span className="cats__picker-label">Mapa</span>
       <div className="conq-setup__maps" role="radiogroup" aria-label="Mapa">
         {CONQUEST_MAP_KEYS.map((key) => (
           <button key={key} type="button" role="radio" aria-checked={value === key} className="conq-setup__map" onClick={() => onChange(key)}>
-            <MapPreview mapKey={key} />
+            <MapPreview mapKey={key} count={count} />
             <strong>{CONQUEST_MAPS[key].name}</strong>
             <small>{CONQUEST_MAPS[key].text}</small>
           </button>
@@ -310,22 +316,22 @@ export default function ConquestGame({ agentName }) {
   const [foeTribe, setFoeTribe] = useState('random');
   const [map, setMap] = useState('pradera');
   const [level, setLevel] = useState('facil');
+  const [rivals, setRivals] = useState(1);
   const [config, setConfig] = useState(null);
 
   const save = useCallback((score, result) => saveConquestScore(agentName, score, result, config?.mode === 'online' ? 'online' : config?.level), [agentName, config]);
 
   const startOffline = () => {
-    const pool = TRIBE_KEYS.filter((k) => k !== tribe);
-    const enemy = foeTribe === 'random' ? pool[Math.floor(Math.random() * pool.length)] : foeTribe;
+    const pool = TRIBE_KEYS.filter((k) => k !== tribe).sort(() => Math.random() - 0.5);
+    const first = foeTribe === 'random' ? pool[0] : foeTribe;
+    const rest = pool.filter((k) => k !== first);
+    const bots = BOT_NAMES.slice(0, rivals).map((name, i) => ({ name, controller: 'bot', level, tribe: i === 0 ? first : rest[(i - 1) % rest.length] || first }));
     setConfig({
       mode: 'bot',
       level,
       map,
       seed: newSeed(),
-      players: [
-        { name: firstName, controller: 'human', tribe },
-        { name: 'Fifo', controller: 'bot', level, tribe: enemy },
-      ],
+      players: [{ name: firstName, controller: 'human', tribe }, ...bots],
     });
     setScreen('game');
   };
@@ -374,8 +380,8 @@ export default function ConquestGame({ agentName }) {
         <div>
           <h2>Conquista de tribus</h2>
           <p>
-            Tus aldeanos recolectan comida, madera y oro. Construye casas, granjas y cuarteles, sube de edad, entrena lanceros, arqueros, caballeros y catapultas, y derriba el
-            castillo enemigo antes de que caiga el tuyo.
+            Tus aldeanos recolectan comida, madera y oro. Construye casas, granjas, cuarteles y mercados, avanza por 4 edades, entrena tu ejército y derriba los castillos rivales.
+            Cada aldeano o edificio que destruyes te paga oro de botín, y en la Edad Imperial puedes ganar levantando una Maravilla.
           </p>
         </div>
       </div>
@@ -392,8 +398,24 @@ export default function ConquestGame({ agentName }) {
       <TribePicker label="Tu tribu" value={tribe} onChange={setTribe} color={PLAYER_COLORS[0]} />
       {mode === 'bot' && (
         <>
-          <TribePicker label="Tribu de Fifo" value={foeTribe} onChange={setFoeTribe} color={PLAYER_COLORS[1]} allowRandom />
-          <MapPicker value={map} onChange={setMap} />
+          <div className="cats__picker">
+            <span className="cats__picker-label">Reinos rivales</span>
+            <div className="cats__levels" role="group" aria-label="Reinos rivales">
+              {RIVAL_OPTIONS.map((o) => (
+                <button key={o.n} type="button" aria-pressed={rivals === o.n} onClick={() => setRivals(o.n)}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <TribePicker
+            label={rivals > 1 ? 'Tribu de Fifo (los demás son al azar)' : 'Tribu de Fifo'}
+            value={foeTribe}
+            onChange={setFoeTribe}
+            color={PLAYER_COLORS[1]}
+            allowRandom
+          />
+          <MapPicker value={map} onChange={setMap} count={rivals + 1} />
           <div className="cats__picker">
             <span className="cats__picker-label">Dificultad</span>
             <div className="cats__levels" role="group" aria-label="Dificultad">
@@ -412,7 +434,8 @@ export default function ConquestGame({ agentName }) {
       </button>
       <p className="cats__help">
         Clic para seleccionar, arrastra para elegir varios y clic derecho para mover, recolectar o atacar. Las casas suben la población, la granja da comida infinita y el castillo
-        sube de edad. Lanceros ganan a caballeros, caballeros a arqueros y arqueros a lanceros. Una partida dura entre 10 y 20 minutos.
+        sube de edad. Lanceros ganan a caballeros, caballeros a arqueros y arqueros a lanceros. El mercado cambia comida y madera por oro, y los cofres del mapa dan oro al primero
+        que llega. Una partida dura entre 10 y 20 minutos, más con 3 o 4 reinos.
       </p>
     </div>
   );

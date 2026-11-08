@@ -9,7 +9,8 @@ export const VW = 1120;
 export const VH = 630;
 export const POP_MAX = 60;
 export const CARRY = 10;
-export const PLAYER_COLORS = ['#ff8a5c', '#4fc3ff'];
+export const PLAYER_COLORS = ['#ff8a5c', '#4fc3ff', '#7ee081', '#c792ff'];
+export const MAX_PLAYERS = 4;
 
 export const GRASS = 0;
 export const WATER = 1;
@@ -34,7 +35,10 @@ export const AGES = [
     cost: { food: 500, gold: 250 },
     time: 50,
   },
+  { name: 'Edad Imperial', short: 'IV', cost: { food: 800, gold: 500 }, time: 60 },
 ];
+export const MARKET = { lot: 100, sell: 70, buy: 130 };
+export const WONDER_TIME = 180;
 
 export const UNITS = {
   aldeano: {
@@ -127,6 +131,24 @@ export const UNITS = {
     splash: 1.1,
     text: 'Lenta, pero derriba edificios y castillos.',
   },
+  campeon: {
+    name: 'Campeón',
+    hp: 95,
+    atk: 11,
+    vsB: 0.6,
+    bonus: { arquero: 3 },
+    armor: 3,
+    range: 0.5,
+    cd: 1.5,
+    speed: 50,
+    sight: 5,
+    r: 8,
+    cost: { food: 70, gold: 55 },
+    time: 14,
+    age: 4,
+    military: true,
+    text: 'La mejor infantería: aguanta mucho y pega fuerte.',
+  },
 };
 export const UNIT_KEYS = Object.keys(UNITS);
 
@@ -185,7 +207,7 @@ export const BUILDINGS = {
     cost: { wood: 140 },
     time: 22,
     sight: 4,
-    trains: ['lancero', 'arquero'],
+    trains: ['lancero', 'arquero', 'campeon'],
     age: 1,
     text: 'Entrena lanceros y arqueros.',
   },
@@ -222,9 +244,29 @@ export const BUILDINGS = {
     age: 3,
     text: 'Construye catapultas.',
   },
+  mercado: {
+    name: 'Mercado',
+    size: 3,
+    hp: 600,
+    cost: { wood: 175 },
+    time: 24,
+    sight: 4,
+    age: 2,
+    text: 'Cambia comida o madera por oro, y al revés.',
+  },
+  maravilla: {
+    name: 'Maravilla',
+    size: 4,
+    hp: 3000,
+    cost: { food: 600, wood: 800, gold: 600 },
+    time: 120,
+    sight: 6,
+    age: 4,
+    text: 'Si la terminas y aguanta 3 minutos en pie, ganas la partida.',
+  },
 };
 export const BUILD_KEYS = Object.keys(BUILDINGS);
-export const BUILD_MENU = ['casa', 'granja', 'almacen', 'cuartel', 'torre', 'establo', 'taller'];
+export const BUILD_MENU = ['casa', 'granja', 'almacen', 'cuartel', 'torre', 'establo', 'mercado', 'taller', 'maravilla'];
 
 export const TRIBES = {
   gatos: {
@@ -346,7 +388,7 @@ export const CONQUEST_LEVELS = {
     wave: 8,
     maxWave: 22,
     waveGrow: 2,
-    maxAge: 3,
+    maxAge: 4,
     towers: 2,
     barracks: 2,
     think: 0.5,
@@ -355,9 +397,11 @@ export const CONQUEST_LEVELS = {
 };
 
 const N = MW * MH;
-const BASES = [
+const ALL_BASES = [
   { x: 10, y: MH - 11 },
   { x: MW - 11, y: 10 },
+  { x: 10, y: 10 },
+  { x: MW - 11, y: MH - 11 },
 ];
 const DIRS = [
   [1, 0, 1],
@@ -374,7 +418,7 @@ export const idx = (x, y) => y * MW + x;
 export const inMap = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
 export const tileOf = (px) => Math.max(0, Math.min(MW - 1, Math.floor(px / TILE)));
 const tileRowOf = (py) => Math.max(0, Math.min(MH - 1, Math.floor(py / TILE)));
-export const baseOf = (p) => BASES[p];
+export const baseOf = (st, p) => st.bases[p];
 const center = (t) => t * TILE + TILE / 2;
 
 export function canAfford(res, cost) {
@@ -387,7 +431,9 @@ function pay(res, cost, sign = -1) {
   });
 }
 
-function makeMap(seed, mapKey) {
+function makeMap(seed, mapKey, count = 2) {
+  const quad = count > 2;
+  const BASES = quad ? ALL_BASES : ALL_BASES.slice(0, 2);
   const rng = rngFrom(seed);
   const tiles = new Uint8Array(N);
   const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
@@ -396,6 +442,10 @@ function makeMap(seed, mapKey) {
     if (!inMap(x, y)) return;
     tiles[idx(x, y)] = v;
     tiles[idx(MW - 1 - x, MH - 1 - y)] = v;
+    if (quad) {
+      tiles[idx(MW - 1 - x, y)] = v;
+      tiles[idx(x, MH - 1 - y)] = v;
+    }
   };
   const get = (x, y) => (inMap(x, y) ? tiles[idx(x, y)] : WATER);
   const blob = (cx, cy, n, v, guard = 9) => {
@@ -430,7 +480,23 @@ function makeMap(seed, mapKey) {
     return [Math.floor(MW / 2), 6];
   };
 
-  if (mapKey === 'rio') {
+  if (mapKey === 'rio' && quad) {
+    for (let y = 0; y <= MH / 2; y += 1) {
+      const xc = Math.round(MW / 2 - 2 + Math.sin(y / 4) * 1.2);
+      for (let dx = 0; dx < 2; dx += 1) setSym(xc + dx, y, WATER);
+    }
+    for (let x = 0; x <= MW / 2; x += 1) {
+      const yc = Math.round(MH / 2 - 2 + Math.sin(x / 4) * 1.2);
+      for (let dy = 0; dy < 2; dy += 1) setSym(x, yc + dy, WATER);
+    }
+    [
+      [Math.round(MW / 2) - 2, Math.round(MH * 0.2)],
+      [Math.round(MW * 0.25), Math.round(MH / 2) - 2],
+    ].forEach(([fx0, fy0]) => {
+      for (let dx = -2; dx <= 3; dx += 1) for (let dy = -2; dy <= 3; dy += 1) setSym(fx0 + dx, fy0 + dy, GRASS);
+    });
+    for (let k = 0; k < 5; k += 1) blob(...randomSpot(11), ri(8, 18), TREE);
+  } else if (mapKey === 'rio') {
     for (let x = 0; x <= MW / 2; x += 1) {
       const yc = Math.round((x * (MH - 1)) / (MW - 1) + Math.sin(x / 5) * 2.2);
       for (let dy = -1; dy <= 1; dy += 1) setSym(x, yc + dy, WATER);
@@ -443,16 +509,21 @@ function makeMap(seed, mapKey) {
       for (let dx = -2; dx <= 2; dx += 1) for (let dy = -3; dy <= 3; dy += 1) setSym(fx + dx, yc + dy, GRASS);
     });
   } else if (mapKey === 'bosque') {
-    for (let k = 0; k < 18; k += 1) blob(...randomSpot(9), ri(22, 46), TREE, 8);
+    for (let k = 0; k < (quad ? 10 : 18); k += 1) blob(...randomSpot(9), ri(22, 46), TREE, 8);
     const a = BASES[0];
     const b = BASES[1];
     carve(a.x, a.y, b.x, b.y, 1);
-    const mid = [Math.round(MW * 0.3), Math.round(MH * 0.22)];
-    carve(a.x, a.y, mid[0], mid[1], 1);
-    carve(mid[0], mid[1], b.x, b.y, 1);
+    if (quad) {
+      carve(a.x, a.y, Math.round(MW / 2), a.y, 1);
+      carve(a.x, a.y, a.x, Math.round(MH / 2), 1);
+    } else {
+      const mid = [Math.round(MW * 0.3), Math.round(MH * 0.22)];
+      carve(a.x, a.y, mid[0], mid[1], 1);
+      carve(mid[0], mid[1], b.x, b.y, 1);
+    }
   } else {
-    for (let k = 0; k < 2; k += 1) blob(...randomSpot(13), ri(14, 24), WATER, 11);
-    for (let k = 0; k < 7; k += 1) blob(...randomSpot(11), ri(10, 28), TREE);
+    for (let k = 0; k < (quad ? 1 : 2); k += 1) blob(...randomSpot(13), ri(14, 24), WATER, 11);
+    for (let k = 0; k < (quad ? 4 : 7); k += 1) blob(...randomSpot(11), ri(10, 28), TREE);
   }
 
   const b0 = BASES[0];
@@ -489,10 +560,10 @@ function makeMap(seed, mapKey) {
       if (Math.abs(b0.x - x) <= 2 && Math.abs(b0.y - y) <= 2) setSym(x, y, GRASS);
     }
 
-  const reach = () => {
+  const reach = (target) => {
     const seen = new Uint8Array(N);
     const start = idx(b0.x + 2, b0.y);
-    const goal = idx(BASES[1].x - 2, BASES[1].y);
+    const goal = idx(target.x + (target.x > b0.x ? -2 : 2), target.y);
     const queue = [start];
     seen[start] = 1;
     while (queue.length) {
@@ -512,7 +583,9 @@ function makeMap(seed, mapKey) {
     }
     return false;
   };
-  if (!reach()) carve(b0.x, b0.y, BASES[1].x, BASES[1].y, 1);
+  BASES.slice(1).forEach((target) => {
+    if (!reach(target)) carve(b0.x, b0.y, target.x, target.y, 1);
+  });
 
   const amt = new Float32Array(N);
   for (let i = 0; i < N; i += 1) amt[i] = TILE_AMOUNT[tiles[i]] || 0;
@@ -534,10 +607,14 @@ function spiral(cx, cy, maxR, fn) {
 
 export function createConquest(config) {
   const mapKey = CONQUEST_MAPS[config.map] ? config.map : 'pradera';
-  const { tiles, amt } = makeMap(config.seed, mapKey);
+  const count = Math.max(2, Math.min(MAX_PLAYERS, config.players.length));
+  const { tiles, amt } = makeMap(config.seed, mapKey, count);
   const st = {
     seed: config.seed,
     map: mapKey,
+    count,
+    bases: ALL_BASES.slice(0, count),
+    chests: [],
     t: 0,
     nextId: 1,
     tiles,
@@ -577,9 +654,12 @@ export function createConquest(config) {
     bots: {},
   };
   for (let i = 0; i < N; i += 1) st.block[i] = tiles[i] === GRASS ? 0 : 1;
+  placeChests(st);
   st.players.forEach((pl, p) => {
-    const b = BASES[p];
+    const b = st.bases[p];
     addBuilding(st, p, 'castillo', b.x - 1, b.y - 1, true);
+    const fx = b.x < MW / 2 ? 1 : -1;
+    const fy = b.y > MH / 2 ? 1 : -1;
     const spots = [
       [2, 0],
       [2, 1],
@@ -587,8 +667,8 @@ export function createConquest(config) {
       [0, 2],
     ];
     spots.forEach(([dx, dy]) => {
-      const sx = p === 0 ? dx : -dx;
-      const sy = p === 0 ? dy : -dy;
+      const sx = dx * fx;
+      const sy = dy * fy;
       addUnit(st, p, 'aldeano', center(b.x + sx), center(b.y + sy));
     });
     if (pl.controller === 'bot')
@@ -597,11 +677,45 @@ export function createConquest(config) {
         nextAttack: CONQUEST_LEVELS[pl.level]?.firstAttack || 360,
         wave: CONQUEST_LEVELS[pl.level]?.wave || 6,
         rebalance: 20,
+        truce: {},
+        target: null,
       };
   });
   refreshPop(st);
   computeVision(st);
   return st;
+}
+
+function placeChests(st) {
+  const rng = rngFrom(st.seed + 77);
+  const quad = st.count > 2;
+  const used = new Set();
+  const mirrors = (x, y) =>
+    quad
+      ? [
+          [x, y],
+          [MW - 1 - x, y],
+          [x, MH - 1 - y],
+          [MW - 1 - x, MH - 1 - y],
+        ]
+      : [
+          [x, y],
+          [MW - 1 - x, MH - 1 - y],
+        ];
+  const sets = quad ? 2 : 3;
+  for (let k = 0, tries = 0; k < sets && tries < 400; tries += 1) {
+    const x = 3 + Math.floor(rng() * (MW - 6));
+    const y = 3 + Math.floor(rng() * (MH - 6));
+    const spots = mirrors(x, y);
+    const ok = spots.every(([sx, sy]) => st.tiles[idx(sx, sy)] === GRASS && !used.has(idx(sx, sy)) && ALL_BASES.every((b) => Math.hypot(b.x - sx, b.y - sy) > 12));
+    if (!ok) continue;
+    const gold = 100 + Math.floor(rng() * 3) * 25;
+    spots.forEach(([sx, sy]) => {
+      used.add(idx(sx, sy));
+      st.chests.push({ id: st.chests.length + 1, x: sx, y: sy, gold });
+    });
+    k += 1;
+  }
 }
 
 export function addBuilding(st, owner, type, tx, ty, done) {
@@ -979,8 +1093,8 @@ function followPath(st, u, dt) {
   return false;
 }
 
-function enemiesOf(st, owner) {
-  return 1 - owner;
+export function isEnemy(st, a, b) {
+  return a !== b && a >= 0 && b >= 0;
 }
 
 function visibleTo(st, owner, e) {
@@ -993,11 +1107,10 @@ function visibleTo(st, owner, e) {
 }
 
 function findEnemy(st, u, radius, includeBuildings) {
-  const foe = enemiesOf(st, u.owner);
   let best = null;
   let bestD = radius;
   for (const e of st.units) {
-    if (e.owner !== foe || e.hp <= 0) continue;
+    if (!isEnemy(st, u.owner, e.owner) || e.hp <= 0) continue;
     const d = Math.hypot(e.x - u.x, e.y - u.y);
     const weight = e.type === 'aldeano' ? d + 30 : d;
     if (weight < bestD && visibleTo(st, u.owner, e)) {
@@ -1008,7 +1121,7 @@ function findEnemy(st, u, radius, includeBuildings) {
   if (best || !includeBuildings) return best;
   bestD = radius;
   for (const b of st.buildings) {
-    if (b.owner !== foe || b.hp <= 0) continue;
+    if (!isEnemy(st, u.owner, b.owner) || b.hp <= 0) continue;
     const d = pxDistToRect(u.x, u.y, rectOf(b));
     const weight = BUILDINGS[b.type].shoot ? d - 40 : d;
     if (weight < bestD && visibleTo(st, u.owner, b)) {
@@ -1019,12 +1132,14 @@ function findEnemy(st, u, radius, includeBuildings) {
   return best;
 }
 
+const ageBonus = (age) => (age >= 3 ? 1 : 0) + (age >= 4 ? 1 : 0);
+
 function damageOf(st, type, owner, target) {
   const def = UNITS[type];
-  const up = def.military && st.players[owner].age >= 3 ? 1 : 0;
+  const up = def.military ? ageBonus(st.players[owner].age) : 0;
   if (target.kind === 'b') return Math.max(1, (def.atk + up) * (def.vsB ?? 0.4));
   const tdef = UNITS[target.type];
-  const armor = tdef.armor + (tdef.military && st.players[target.owner].age >= 3 ? 1 : 0);
+  const armor = tdef.armor + (tdef.military ? ageBonus(st.players[target.owner].age) : 0);
   return Math.max(1, def.atk + up + (def.bonus?.[target.type] || 0) - armor);
 }
 
@@ -1046,9 +1161,25 @@ function hurt(st, target, dmg, fromOwner, fromId) {
     }
   }
   if (target.hp <= 0) {
-    st.players[fromOwner].stats[target.kind === 'b' ? 'razed' : 'kills'] += 1;
+    target.killer = fromOwner;
     st.players[target.owner].stats.lost += 1;
+    if (fromOwner === target.owner || !st.players[fromOwner]) return;
+    st.players[fromOwner].stats[target.kind === 'b' ? 'razed' : 'kills'] += 1;
+    const gold = bountyOf(target);
+    if (gold > 0 && st.players[fromOwner].alive) {
+      st.players[fromOwner].res.gold += gold;
+      st.players[fromOwner].stats.bounty = (st.players[fromOwner].stats.bounty || 0) + gold;
+      const c = entCenter(target);
+      st.events.push({ k: 'bounty', owner: fromOwner, gold, x: c.x, y: c.y - 14 });
+    }
   }
+}
+
+function bountyOf(target) {
+  if (target.kind === 'u') return target.type === 'aldeano' ? 10 : 6;
+  if (target.type === 'castillo') return 200;
+  if (!target.done) return 0;
+  return 15 + Math.round((BUILDINGS[target.type].cost.wood || 0) * 0.2);
 }
 
 function fireMissile(st, kind, owner, from, target, dmgFn, splash, fromId = 0) {
@@ -1421,6 +1552,16 @@ function updateBuilding(st, b, dt) {
   if (b.hit > 0) b.hit -= dt;
   if (!b.done) return;
   const pl = st.players[b.owner];
+  if (b.type === 'maravilla') {
+    if (!b.wonderT) st.events.push({ k: 'wonder', owner: b.owner });
+    b.wonderT = (b.wonderT || 0) + dt;
+    if (b.wonderT >= WONDER_TIME && !st.over) {
+      st.over = true;
+      st.winner = b.owner;
+      st.wonderWin = true;
+      st.events.push({ k: 'over', winner: b.owner, wonder: true });
+    }
+  }
   if (b.aging) {
     b.aging.t += dt;
     if (b.aging.t >= b.aging.total) {
@@ -1451,12 +1592,11 @@ function updateBuilding(st, b, dt) {
   if (def.shoot) {
     b.cd -= dt;
     if (b.cd <= 0) {
-      const foe = enemiesOf(st, b.owner);
       let best = null;
       let bestD = def.shoot.range * TILE;
       const r = rectOf(b);
       for (const e of st.units) {
-        if (e.owner !== foe || e.hp <= 0) continue;
+        if (!isEnemy(st, b.owner, e.owner) || e.hp <= 0) continue;
         const d = pxDistToRect(e.x, e.y, r);
         if (d < bestD) {
           bestD = d;
@@ -1538,13 +1678,33 @@ function removeBuilding(st, b) {
       t: -Math.random() * 0.6,
       life: 1.4,
     });
-  if (b.type === 'castillo') {
-    pl.alive = false;
-    if (!st.over) {
-      st.over = true;
-      st.winner = 1 - b.owner;
-      st.events.push({ k: 'over', winner: st.winner });
-    }
+  if (b.type === 'castillo') eliminate(st, b.owner, b.killer ?? -1);
+}
+
+function eliminate(st, p, killer) {
+  const pl = st.players[p];
+  if (!pl || !pl.alive) return;
+  pl.alive = false;
+  pl.killedBy = killer;
+  st.units.forEach((u) => {
+    if (u.owner === p) u.hp = 0;
+  });
+  st.buildings.forEach((b) => {
+    if (b.owner === p && b.hp > 0) b.hp = 0;
+  });
+  st.events.push({ k: 'eliminated', owner: p, killer });
+  checkOver(st, killer);
+}
+
+function checkOver(st, killer) {
+  if (st.over) return;
+  const alive = st.players.map((pl, i) => (pl.alive ? i : -1)).filter((i) => i >= 0);
+  const humans = st.players.some((pl) => pl.controller !== 'bot');
+  const humanAlive = st.players.some((pl) => pl.controller !== 'bot' && pl.alive);
+  if (alive.length <= 1 || (humans && !humanAlive)) {
+    st.over = true;
+    st.winner = alive.length === 1 ? alive[0] : (killer ?? -1);
+    st.events.push({ k: 'over', winner: st.winner });
   }
 }
 
@@ -1648,12 +1808,11 @@ function updateMissiles(st, dt) {
     m.y = m.ty;
     if (m.kind === 'rock') {
       const radius = (m.splash || 1) * TILE;
-      const foe = 1 - m.owner;
       st.units.forEach((u) => {
-        if (u.owner === foe && u.hp > 0 && Math.hypot(u.x - m.x, u.y - m.y) <= radius) hurt(st, u, m.dmgFn(u), m.owner, m.from);
+        if (isEnemy(st, m.owner, u.owner) && u.hp > 0 && Math.hypot(u.x - m.x, u.y - m.y) <= radius) hurt(st, u, m.dmgFn(u), m.owner, m.from);
       });
       st.buildings.forEach((b) => {
-        if (b.owner === foe && b.hp > 0 && pxDistToRect(m.x, m.y, rectOf(b)) <= radius * 0.5) hurt(st, b, m.dmgFn(b), m.owner, 0);
+        if (isEnemy(st, m.owner, b.owner) && b.hp > 0 && pxDistToRect(m.x, m.y, rectOf(b)) <= radius * 0.5) hurt(st, b, m.dmgFn(b), m.owner, 0);
       });
       st.fx.push({ k: 'boom', x: m.x, y: m.y, t: 0, life: 0.6 });
     } else if (target && target.hp > 0) {
@@ -1706,6 +1865,19 @@ export function stepConquest(st, dt) {
   separate(st);
   cleanup(st);
   stepFx(st, dt);
+  st.chestClock = (st.chestClock || 0) - dt;
+  if (st.chestClock <= 0 && st.chests.length) {
+    st.chestClock = 0.2;
+    st.chests = st.chests.filter((c) => {
+      const cx = center(c.x);
+      const cy = center(c.y);
+      const finder = st.units.find((u) => u.hp > 0 && st.players[u.owner].alive && Math.hypot(u.x - cx, u.y - cy) < 18);
+      if (!finder) return true;
+      st.players[finder.owner].res.gold += c.gold;
+      st.events.push({ k: 'chest', owner: finder.owner, gold: c.gold, x: cx, y: cy - 14 });
+      return false;
+    });
+  }
   st.visClock -= dt;
   if (st.visClock <= 0) {
     st.visClock = 0.25;
@@ -1915,26 +2087,49 @@ export function applyCommand(st, owner, cmd) {
       return null;
     }
     case 'tribute': {
-      const foe = 1 - owner;
-      const bot = st.bots[foe];
-      if (!bot) return 'Solo se le puede pagar tributo a Fifo.';
+      const rivals = Object.keys(st.bots)
+        .map(Number)
+        .filter((q) => q !== owner && st.players[q].alive);
+      if (!rivals.length) return 'Solo se le puede pagar tributo a los reinos de Fifo.';
       const cost = tributeCost(pl);
       if (!canAfford(pl.res, cost)) return 'Falta oro.';
       pay(pl.res, cost);
       pl.tributes = (pl.tributes || 0) + 1;
-      bot.truceUntil = st.t + GOLD_POWERS.tribute.truce;
-      bot.nextAttack = Math.max(bot.nextAttack, bot.truceUntil);
-      const home = st.buildings.find((x) => x.owner === foe && x.type === 'castillo');
-      if (home) {
+      const until = st.t + GOLD_POWERS.tribute.truce;
+      const myCastle = st.buildings.find((x) => x.owner === owner && x.type === 'castillo');
+      rivals.forEach((q) => {
+        const bot = st.bots[q];
+        bot.truce = { ...(bot.truce || {}), [owner]: until };
+        if (bot.target === owner) bot.target = null;
+        const home = st.buildings.find((x) => x.owner === q && x.type === 'castillo');
+        if (!home) return;
         const c = entCenter(home);
         st.units
-          .filter((u) => u.owner === foe && UNITS[u.type].military)
+          .filter((u) => u.owner === q && UNITS[u.type].military)
           .forEach((u) => {
+            const target = u.order.k === 'attack' ? st.ents.get(u.order.id) : null;
+            const nearMe = myCastle && Math.hypot(u.x - entCenter(myCastle).x, u.y - entCenter(myCastle).y) < Math.hypot(u.x - c.x, u.y - c.y);
+            if (target?.owner !== owner && !nearMe) return;
             u.order = { k: 'move', x: c.x, y: c.y };
             goToPoint(st, u, c.x + (Math.random() - 0.5) * TILE * 6, c.y + (Math.random() - 0.5) * TILE * 6);
           });
+      });
+      st.events.push({ k: 'tribute', owner, until });
+      return null;
+    }
+    case 'trade': {
+      const b = st.ents.get(cmd.bid);
+      if (!b || b.owner !== owner || b.type !== 'mercado' || !b.done) return null;
+      if (cmd.res !== 'food' && cmd.res !== 'wood') return null;
+      if (cmd.sell) {
+        if (pl.res[cmd.res] < MARKET.lot) return 'No tienes suficiente para vender.';
+        pl.res[cmd.res] -= MARKET.lot;
+        pl.res.gold += MARKET.sell;
+      } else {
+        if (pl.res.gold < MARKET.buy) return 'Falta oro.';
+        pl.res.gold -= MARKET.buy;
+        pl.res[cmd.res] += MARKET.lot;
       }
-      st.events.push({ k: 'tribute', owner, until: bot.truceUntil });
       return null;
     }
     case 'cancelAge': {
@@ -1967,12 +2162,7 @@ export function applyCommand(st, owner, cmd) {
       return null;
     }
     case 'resign': {
-      if (!st.over) {
-        pl.alive = false;
-        st.over = true;
-        st.winner = 1 - owner;
-        st.events.push({ k: 'over', winner: st.winner });
-      }
+      eliminate(st, owner, -1);
       return null;
     }
     default:
@@ -2003,13 +2193,28 @@ function botThink(st, p) {
   if (!castle) return;
   const cx = castle.tx + 1;
   const cy = castle.ty + 1;
-  const foe = 1 - p;
-  const enemyCastle = st.buildings.find((b) => b.owner === foe && b.type === 'castillo');
+  const inTruce = (q) => (bot.truce?.[q] || 0) > st.t;
+  const castleOf = (q) => st.buildings.find((b) => b.owner === q && b.type === 'castillo');
+  const rivals = st.players.map((_, q) => q).filter((q) => q !== p && st.players[q].alive);
+  if (bot.target == null || !st.players[bot.target]?.alive || inTruce(bot.target)) {
+    const options = rivals.filter((q) => !inTruce(q) && castleOf(q));
+    if (options.length) {
+      const weights = options.map((q) => {
+        const c = castleOf(q);
+        return 1 / Math.max(10, Math.hypot(c.tx - castle.tx, c.ty - castle.ty));
+      });
+      let roll = Math.random() * weights.reduce((a, w) => a + w, 0);
+      bot.target = options.find((q, i) => (roll -= weights[i]) <= 0) ?? options[0];
+    } else bot.target = null;
+  }
+  const wonder = st.buildings.find((b) => b.owner !== p && b.type === 'maravilla' && b.done && !inTruce(b.owner));
+  const foe = wonder ? wonder.owner : bot.target;
+  const enemyCastle = foe == null ? null : wonder || castleOf(foe);
   const count = (type, all = true) => myB.filter((b) => b.type === type && (all || b.done)).length;
   const queuedVills = castle.queue.filter((t) => t === 'aldeano').length;
-  const towardFoe = enemyCastle ? [Math.sign(enemyCastle.tx - castle.tx), Math.sign(enemyCastle.ty - castle.ty)] : [1, -1];
+  const towardFoe = [Math.sign(MW / 2 - castle.tx) || 1, Math.sign(MH / 2 - castle.ty) || -1];
   const ageTarget = pl.age < L.maxAge && !castle.aging && (pl.age === 1 ? vills.length >= Math.min(10, L.vills - 2) : vills.length >= Math.min(15, L.vills - 1));
-  const threat = st.units.some((u) => u.owner === foe && UNITS[u.type].military && Math.hypot(u.x - center(cx), u.y - center(cy)) < TILE * 14);
+  const threat = st.units.some((u) => u.owner !== p && UNITS[u.type].military && Math.hypot(u.x - center(cx), u.y - center(cy)) < TILE * 14);
   const saving = ageTarget && !threat ? AGES[pl.age + 1].cost : {};
   const villReserve = vills.length + queuedVills < L.vills ? 50 : 0;
   const spare = (cost) => RES_KEYS.every((k) => !cost[k] || pl.res[k] - (saving[k] || 0) - (k === 'food' ? villReserve : 0) >= cost[k]);
@@ -2060,6 +2265,15 @@ function botThink(st, p) {
   if (pl.age >= 2 && count('establo') < 1 && spare(BUILDINGS.establo.cost)) build('establo', [cx, cy + towardFoe[1] * 6], 3, 11);
   if (pl.age >= 2 && count('torre') < L.towers && spare(BUILDINGS.torre.cost)) build('torre', [cx + towardFoe[0] * 4, cy + towardFoe[1] * 4], 2, 8);
   if (pl.age >= 3 && count('taller') < 1 && spare(BUILDINGS.taller.cost)) build('taller', [cx - towardFoe[0] * 5, cy + towardFoe[1] * 4], 3, 11);
+  if (pl.level !== 'facil' && pl.age >= 2 && count('establo') > 0 && count('mercado') < 1 && spare(BUILDINGS.mercado.cost))
+    build('mercado', [cx - towardFoe[0] * 4, cy - towardFoe[1] * 5], 3, 12);
+  if (pl.level === 'dificil' && pl.age >= 4 && count('maravilla') < 1 && canAfford(pl.res, BUILDINGS.maravilla.cost))
+    build('maravilla', [cx - towardFoe[0] * 6, cy - towardFoe[1] * 2], 3, 14);
+  const market = myB.find((b) => b.type === 'mercado' && b.done);
+  if (market && pl.res.gold < 100) {
+    const surplus = pl.res.food > pl.res.wood ? 'food' : 'wood';
+    if (pl.res[surplus] > 450) applyCommand(st, p, { k: 'trade', bid: market.id, res: surplus, sell: true });
+  }
 
   const gatherers = { food: 0, wood: 0, gold: 0 };
   vills.forEach((u) => {
@@ -2146,10 +2360,10 @@ function botThink(st, p) {
     }
   }
 
-  const home = st.units.filter((u) => u.owner === foe && Math.hypot(u.x - center(cx), u.y - center(cy)) < TILE * 13);
+  const home = st.units.filter((u) => u.owner !== p && Math.hypot(u.x - center(cx), u.y - center(cy)) < TILE * 13);
   if (pl.level !== 'facil' && pl.age >= 2 && !pl.fire && pl.res.gold >= 260) applyCommand(st, p, { k: 'fire' });
   if (pl.level === 'dificil' && home.length >= 4 && army.length < home.length && st.t >= pl.mercAt && pl.res.gold >= 120) applyCommand(st, p, { k: 'mercs', bid: castle.id });
-  const foeArmy = st.units.filter((u) => u.owner === foe && UNITS[u.type].military);
+  const foeArmy = st.units.filter((u) => (foe == null ? u.owner !== p : u.owner === foe) && UNITS[u.type].military);
   const counts = { lancero: 0, arquero: 0, caballero: 0 };
   foeArmy.forEach((u) => {
     if (counts[u.type] !== undefined) counts[u.type] += 1;
@@ -2197,7 +2411,7 @@ function botThink(st, p) {
   }
 
   const capped = pl.pop >= Math.min(POP_MAX, pl.popCap) - 1 && army.length >= 8;
-  const truce = st.t < (bot.truceUntil || 0);
+  const truce = !enemyCastle;
   const need = Math.min(bot.wave, capped ? 8 : L.maxWave);
   if (enemyCastle && !truce && (st.t >= bot.nextAttack || army.length >= L.maxWave + 6 || capped) && army.length >= need) {
     const c = entCenter(enemyCastle);
@@ -2230,7 +2444,7 @@ function botThink(st, p) {
 export function conquestScore(st, me, won, level, online) {
   const s = st.players[me].stats;
   const base = s.kills * 4 + s.razed * 12 + s.gathered / 40 + (won ? 200 * Math.min(1, st.t / 480) : 0);
-  const mul = online ? 1.6 : CONQUEST_LEVELS[level]?.bonus || 1;
+  const mul = (online ? 1.6 : CONQUEST_LEVELS[level]?.bonus || 1) * (1 + 0.35 * ((st.count || 2) - 2));
   return Math.max(5, Math.round(base * mul));
 }
 
@@ -2262,6 +2476,7 @@ export function conquestSnapshot(st) {
       b.rally ? [Math.round(b.rally.x), Math.round(b.rally.y)] : 0,
       b.aging ? Math.round((b.aging.t / b.aging.total) * 100) : -1,
       b.hit > 0 ? 1 : 0,
+      Math.round(b.wonderT || 0),
     ]),
     p: st.players.map((pl) => [
       Math.floor(pl.res.food),
@@ -2277,7 +2492,9 @@ export function conquestSnapshot(st) {
       pl.fire ? 1 : 0,
       Math.max(0, Math.ceil(pl.mercAt - st.t)),
       pl.tributes || 0,
+      pl.stats.bounty || 0,
     ]),
+    c: st.chests.map((c) => [c.id, c.x, c.y]),
     m: st.missiles.map((m) => [m.kind === 'rock' ? 1 : m.fire ? 2 : 0, Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty)]),
   };
 }
@@ -2349,7 +2566,7 @@ export function applyConquestSnapshot(st, snap) {
 
   const seenB = new Set();
   const buildings = [];
-  snap.b.forEach(([id, owner, ti, tx, ty, hp, done, progress, queue, train, rally, aging, hit]) => {
+  snap.b.forEach(([id, owner, ti, tx, ty, hp, done, progress, queue, train, rally, aging, hit, wonderT]) => {
     seenB.add(id);
     let b = st.ents.get(id);
     const type = BUILD_KEYS[ti];
@@ -2383,6 +2600,7 @@ export function applyConquestSnapshot(st, snap) {
     b.rally = rally ? { x: rally[0], y: rally[1] } : null;
     b.aging = aging >= 0 ? { t: aging / 100, total: 1 } : null;
     b.hit = hit ? 0.2 : 0;
+    b.wonderT = wonderT || 0;
     buildings.push(b);
   });
   st.buildings.forEach((b) => {
@@ -2405,8 +2623,9 @@ export function applyConquestSnapshot(st, snap) {
   });
   st.buildings = buildings;
 
-  snap.p.forEach(([food, wood, gold, age, pop, popCap, kills, razed, gathered, alive, fire, mercIn, tributes], p) => {
+  snap.p.forEach(([food, wood, gold, age, pop, popCap, kills, razed, gathered, alive, fire, mercIn, tributes, bounty], p) => {
     const pl = st.players[p];
+    pl.stats.bounty = bounty || 0;
     pl.fire = !!fire;
     pl.mercAt = snap.t + (mercIn || 0);
     pl.tributes = tributes || 0;
@@ -2419,6 +2638,7 @@ export function applyConquestSnapshot(st, snap) {
     pl.stats.gathered = gathered;
     pl.alive = !!alive;
   });
+  if (snap.c) st.chests = snap.c.map(([id, x, y]) => ({ id, x, y }));
   st.missiles = snap.m.map(([kind, x, y, tx, ty]) => ({
     kind: kind === 1 ? 'rock' : 'arrow',
     fire: kind === 2,
@@ -2456,6 +2676,6 @@ export function stepGuest(st, dt) {
   }
 }
 
-export function previewConquestMap(seed, mapKey) {
-  return makeMap(seed, mapKey).tiles;
+export function previewConquestMap(seed, mapKey, count = 2) {
+  return makeMap(seed, mapKey, count).tiles;
 }

@@ -2288,8 +2288,14 @@
   margin: 0 auto;
 }
 
+.conq__stage ::selection,
+.conq__canvas::selection {
+  background: transparent;
+}
+
 .conq__stage {
   position: relative;
+  -webkit-user-select: none;
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -2367,8 +2373,47 @@
   font-weight: 700;
 }
 
-.conq__foe span {
+.conq__foe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.conq__rival {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  border-radius: 999px;
   color: var(--c);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.conq__rival i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.conq__rival.is-out {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.conq__wonder {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f2cf4a, #ff9a4d);
+  color: #2a1a05;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px var(--c);
+  animation: conq-pulse 1.2s ease-in-out infinite;
 }
 
 .conq__view {
@@ -2381,6 +2426,8 @@
   height: auto;
   cursor: default;
   touch-action: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
   will-change: transform;
 }
 
