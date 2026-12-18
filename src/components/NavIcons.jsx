@@ -39,9 +39,9 @@ const PATHS = {
   '/protocolo': <path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8" />,
   '/recordatorios': (
     <>
-      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
-      <path d="M22 8c0-2.3-.8-4.3-2-6M4 2C2.8 3.7 2 5.7 2 8" />
-      <path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3" />
+      <path d="M10.4 19.8a1.8 1.8 0 0 0 3.2 0" />
+      <path d="M21 8.5c0-2-.7-3.8-1.8-5.2M4.8 3.3C3.7 4.7 3 6.5 3 8.5" />
+      <path d="M4.2 15.2A1 1 0 0 0 5 16.8h14a1 1 0 0 0 .8-1.6C18.6 14 17.5 12.6 17.5 8.5a5.5 5.5 0 0 0-11 0c0 4.1-1.1 5.5-2.3 6.7" />
     </>
   ),
   '/resumenes': (
@@ -76,7 +76,18 @@ export default function NavIcon({ path, size = 18 }) {
   const content = PATHS[path];
   if (!content) return null;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ display: 'block', flexShrink: 0 }}
+    >
       {content}
     </svg>
   );

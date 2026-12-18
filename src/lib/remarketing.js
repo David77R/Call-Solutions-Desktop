@@ -3,7 +3,7 @@ import { collection, deleteField, doc, onSnapshot, query, setDoc, updateDoc, whe
 import { db } from './firebase';
 
 const COLLECTION = 'remarketingProgress';
-export const REMARKETING_SLUGS = ['famous', 'mayami', 'abbie', 'tinis'];
+export const REMARKETING_SLUGS = ['famous', 'mayami', 'abbie', 'tinis', 'tpets'];
 
 export function useZoneProgress(slug, dateKey) {
   const [zips, setZips] = useState({});

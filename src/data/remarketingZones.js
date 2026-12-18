@@ -221,7 +221,7 @@ export const REMARKETING_MAPS = {
   orlando: { label: 'Orlando', zones: ORLANDO_ZONES, geojson: '/zonas-orlando.geojson' },
 };
 
-const COMPANY_MAPS = { tinis: 'orlando' };
+const COMPANY_MAPS = { tinis: 'orlando', tpets: 'orlando' };
 
 export function mapForCompany(slug) {
   return COMPANY_MAPS[slug] || 'miami';

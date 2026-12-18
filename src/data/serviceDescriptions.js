@@ -128,6 +128,40 @@ export const defaultCompanyDescriptions = {
       en: "Everything from the cat bath, plus a haircut or deshedding treatment depending on the pet's needs.",
     },
   },
+  tpets: {
+    'full bath': {
+      es: 'Baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo prolijo de patitas, limpieza de oídos, limpieza sanitaria y colonia segura para mascotas.',
+      en: 'Full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean, and pet-safe cologne perfume.',
+    },
+    'short-haired full groom': {
+      es: 'Baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo prolijo de patitas, limpieza de oídos, limpieza sanitaria, colonia segura para mascotas, corte de pelo completo (pelo corto) y cepillado de dientes.',
+      en: 'Full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean, pet-safe cologne perfume, full haircut (short-haired), and teeth brushing.',
+    },
+    'long-haired full groom': {
+      es: 'Baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo prolijo de patitas, limpieza de oídos, limpieza sanitaria, colonia segura para mascotas, corte de pelo completo (pelo largo) y cepillado de dientes.',
+      en: 'Full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean, pet-safe cologne perfume, full haircut (long-haired), and teeth brushing.',
+    },
+    'full groom': {
+      es: 'Baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo prolijo de patitas, limpieza de oídos, limpieza sanitaria, colonia segura para mascotas, corte de pelo completo y cepillado de dientes.',
+      en: 'Full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean, pet-safe cologne perfume, full haircut, and teeth brushing.',
+    },
+    'doodles/curly coated': {
+      es: 'Ideal para Poodles, Bichon Frisés, mezclas Doodle/Poo y otros pelajes rizados u ondulados. Incluye evaluación completa del manto, corte clásico y práctico de mantenimiento diario (largo moderado), baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo de patitas, limpieza de oídos, limpieza sanitaria, colonia segura para mascotas y cepillado de dientes.',
+      en: 'Ideal for Poodles, Bichon Frisés, all Doodle & Poo mixes, and other curly or wavy coats. Includes full coat assessment, classic practical everyday trim, full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean, pet-safe cologne perfume, and teeth brushing.',
+    },
+    'deep dental cleaning': {
+      es: 'Limpieza dental profunda ultrasónica suave y sin anestesia, diseñada para remover de forma segura la placa y el sarro superficial, refrescar el aliento y cuidar la higiene oral de su mascota sin sedación ni molestias.',
+      en: "A gentle, anesthesia-free ultrasonic cleaning designed to safely break down surface plaque and tartar, freshen breath, and support your pet's oral hygiene with no sedation or discomfort.",
+    },
+    'cat full bath': {
+      es: 'Baño completo seguro para gatos y secado suave con aire, cepillado completo, corte suave de uñas, recorte de almohadillas (según sea necesario), limpieza de oídos y limpieza sanitaria.',
+      en: 'Full cat-safe bath & gentle air-dry, full brush-out, gentle nail trimming, paw pad trim (as needed), ear cleaning, and sanitary clean.',
+    },
+    'cat full groom': {
+      es: 'Baño completo seguro para gatos y secado suave con aire, cepillado completo, corte suave de uñas, recorte de almohadillas (según sea necesario), limpieza de oídos, limpieza sanitaria y corte con estilo (Lion Cut o Comb Cut) o rasurado.',
+      en: 'Full cat-safe bath & gentle air-dry, full brush-out, gentle nail trimming, paw pad trim (as needed), ear cleaning, sanitary clean, and styled haircut (Lion Cut or Comb Cut) or shave.',
+    },
+  },
 };
 
 function findEntry(key, dict) {
@@ -154,4 +188,17 @@ export function getServiceDescription(descriptions, name, companySlug, lang = 'e
 
   const found = findEntry(key, global);
   return found ? found[lang] || found.es || found.en || null : null;
+}
+
+export function getCatServiceDescription(descriptions, item, fallbackName, lang = 'es') {
+  const dict = descriptions?.byCompany?.[item?.company_slug];
+  if (dict) {
+    for (const raw of [item.pill_label, item.category_name, item.label]) {
+      if (!raw) continue;
+      const key = raw.trim().toLowerCase();
+      const entry = Object.entries(dict).find(([k]) => (k.includes('cat') || k.includes('gato')) && (key === k || key.startsWith(k) || key.includes(k)))?.[1];
+      if (entry) return entry[lang] || entry.es || entry.en || null;
+    }
+  }
+  return getServiceDescription(descriptions, fallbackName, item?.company_slug, lang);
 }

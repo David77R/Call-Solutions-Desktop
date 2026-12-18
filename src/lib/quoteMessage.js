@@ -1,4 +1,4 @@
-import { getServiceDescription } from '../data/serviceDescriptions';
+import { getCatServiceDescription, getServiceDescription } from '../data/serviceDescriptions';
 import { breedCoat, isBreedCategory } from './search';
 
 const DENTAL = /dental|smile|placa|diente/i;
@@ -101,7 +101,7 @@ function petLabel(breed, lang) {
   return lang === 'en' ? `your ${breed}` : `su ${breed}`;
 }
 
-const SPECIALTY = /raza especial|double-coated|special breed/i;
+const SPECIALTY = /raza especial|double-coated|special breed|doodles\/curly/i;
 const CAT_DENTAL = /dental|diente|smile/i;
 const CAT_FULL = /gold|full|completo/i;
 const BATH_FIRST = /bath|baño|silver|splash/i;
@@ -123,10 +123,23 @@ export function catEquivalent(item, rows) {
 }
 
 function specialtyName(row) {
-  return (row.label || '').split(' - ')[0].split(' (')[0].trim();
+  return row.pill_label || (row.label || '').split(' - ')[0].split(' (')[0].trim();
 }
 
-function siblingServices(item, rows) {
+function siblingCoatMatches(item, candidate, breedFromQuery) {
+  const itemCat = item.category_name || '';
+  const candCat = candidate.category_name || '';
+  if (/short-haired/i.test(itemCat) && /long-haired/i.test(candCat)) return false;
+  if (/long-haired/i.test(itemCat) && /short-haired/i.test(candCat)) return false;
+  const coat = breedCoat(breedFromQuery);
+  if (!coat) return true;
+  const isCurly = coat === 'rizado' || /doodle|poodle|bichon|poo\b/i.test(breedFromQuery || '');
+  if (/short-haired/i.test(candCat) && !/short-haired/i.test(itemCat)) return coat === 'corto_denso';
+  if (/long-haired/i.test(candCat) && !/long-haired/i.test(itemCat)) return coat !== 'corto_denso' && !isCurly;
+  return true;
+}
+
+function siblingServices(item, rows, breedFromQuery) {
   const isSpecialty = SPECIALTY.test(item.category_name || '');
   const base = {
     name: isSpecialty ? specialtyName(item) : item.is_cat ? serviceName(item.category_name) : item.pill_label || serviceName(item.category_name),
@@ -139,6 +152,8 @@ function siblingServices(item, rows) {
   }
 
   const amount = item.surcharge_amount_applied || 0;
+  const coat = breedCoat(breedFromQuery);
+  const wantCurly = !isSpecialty && (coat === 'rizado' || /doodle|poodle|bichon|poo\b/i.test(breedFromQuery || ''));
   const siblings = rows
     .filter(
       (r) =>
@@ -146,14 +161,19 @@ function siblingServices(item, rows) {
         r.weight_min_lbs === item.weight_min_lbs &&
         r.weight_max_lbs === item.weight_max_lbs &&
         !isBreedCategory(r.category_name) &&
-        (isSpecialty ? r.category_name === item.category_name : !SPECIALTY.test(r.category_name)) &&
+        (isSpecialty
+          ? r.category_name === item.category_name || /^full bath service$/i.test(r.category_name)
+          : wantCurly
+            ? !SPECIALTY.test(r.category_name) || /doodles\/curly/i.test(r.category_name)
+            : !SPECIALTY.test(r.category_name)) &&
+        siblingCoatMatches(item, r, breedFromQuery) &&
         !DENTAL.test(r.category_name) &&
         !EXTRA.test(r.category_name) &&
         !(item.only_gold_alert && r.category_name.startsWith('Silver')),
     )
     .sort((a, b) => a.category_order - b.category_order)
     .map((r) => ({
-      name: isSpecialty ? specialtyName(r) : r.pill_label || serviceName(r.category_name),
+      name: SPECIALTY.test(r.category_name || '') ? specialtyName(r) : r.pill_label || serviceName(r.category_name),
       category: r.category_name,
       price: bumpPrice(r.price_display, amount),
       needs_review: r.needs_review,
@@ -163,8 +183,8 @@ function siblingServices(item, rows) {
   return siblings.some((s) => s.name === base.name) ? siblings.map((s) => (s.name === base.name ? { ...s, price: base.price } : s)) : [base, ...siblings];
 }
 
-export function getQuoteServices(item, rows, optionIndex = 0) {
-  if (item.type !== 'breed_bundle') return siblingServices(item, rows);
+export function getQuoteServices(item, rows, optionIndex = 0, breedFromQuery = null) {
+  if (item.type !== 'breed_bundle') return siblingServices(item, rows, breedFromQuery);
   const options = (item.options || []).map((o) => ({ name: o.name, category: o.name, price: o.price, needs_review: o.needs_review }));
   const selected = options[optionIndex] || options[0];
   if (!selected) return [];
@@ -184,10 +204,10 @@ export function buildQuoteMessage({ item, rows, descriptions, lang, breedFromQue
   const pet = petLabel(breedName(item, breedFromQuery), lang);
   const describe = (s) =>
     item.is_cat
-      ? getServiceDescription(descriptions, catEquivalent(item, rows), item.company_slug, lang)
+      ? getCatServiceDescription(descriptions, item, catEquivalent(item, rows), lang)
       : getServiceDescription(descriptions, s.name, item.company_slug, lang) || getServiceDescription(descriptions, s.category, item.company_slug, lang);
 
-  const services = getQuoteServices(item, rows, optionIndex);
+  const services = getQuoteServices(item, rows, optionIndex, breedFromQuery);
   const dental = isDentalQuote(services);
   const gem = gemMark(item);
   const lines = [];
@@ -283,7 +303,7 @@ function pickAddons(item, rows, coat) {
 export function hasBreedSuggestion({ item, rows, breedFromQuery, optionIndex }) {
   const breed = breedName(item, breedFromQuery);
   if (!breed || CAT_NAME.test(breed) || item.is_cat) return false;
-  const services = getQuoteServices(item, rows, optionIndex);
+  const services = getQuoteServices(item, rows, optionIndex, breedFromQuery);
   return services.length > 0 && !isDentalQuote(services);
 }
 
@@ -293,7 +313,7 @@ export function buildBreedSuggestion({ item, rows, descriptions, lang, breedFrom
   const breed = breedName(item, breedFromQuery);
   if (!breed) return null;
 
-  const services = getQuoteServices(item, rows, optionIndex);
+  const services = getQuoteServices(item, rows, optionIndex, breedFromQuery);
   if (!services.length || isDentalQuote(services)) return null;
 
   const coat = coatFor(item, rows, breed);

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -6,9 +6,22 @@ import { CSS } from '@dnd-kit/utilities';
 import CompanyTabs, { shortCompanyName } from '../../components/CompanyTabs';
 import { useCatalog } from '../../lib/useCatalog';
 import { useAuth } from '../../lib/AuthContext';
-import { STATUS, STATUS_ORDER, createReminder, formatDateTime, moveReminder, reminderOrder, removeReminder, updateReminder, useReminders } from '../../lib/reminders';
+import {
+  MAX_REMINDER_IMAGES,
+  STATUS,
+  STATUS_ORDER,
+  compressReminderImage,
+  createReminder,
+  formatDateTime,
+  isImageFile,
+  moveReminder,
+  reminderOrder,
+  removeReminder,
+  updateReminder,
+  useReminders,
+} from '../../lib/reminders';
 import { REPEAT, askNotificationPermission, buildAlarm, describeAlarm, localDayKey } from '../../lib/reminderAlarm';
-import { ClockIcon } from '../../components/Icons';
+import { ClockIcon, CloseIcon, ImageIcon } from '../../components/Icons';
 import SyncNotice from '../../components/SyncNotice';
 import './RemindersPage.css';
 
@@ -16,6 +29,90 @@ function defaultTime() {
   const d = new Date(Date.now() + 60 * 60000);
   d.setMinutes(0);
   return `${String(d.getHours()).padStart(2, '0')}:00`;
+}
+
+async function processImageFiles(fileList, existingCount) {
+  const files = Array.from(fileList || []).filter(isImageFile);
+  if (!files.length) return { added: [], error: 'Elige una imagen (JPG, PNG, WebP o HEIC).' };
+  const slots = MAX_REMINDER_IMAGES - existingCount;
+  if (slots <= 0) return { added: [], error: `Máximo ${MAX_REMINDER_IMAGES} imágenes por recordatorio.` };
+  const slice = files.slice(0, slots);
+  const added = [];
+  let failed = 0;
+  for (const file of slice) {
+    try {
+      added.push(await compressReminderImage(file));
+    } catch {
+      failed += 1;
+    }
+  }
+  const truncated = files.length > slots ? `Se agregaron hasta el límite de ${MAX_REMINDER_IMAGES} imágenes.` : '';
+  const error = failed ? 'Una imagen no se pudo procesar. Prueba con otra foto.' : truncated;
+  return { added, error };
+}
+
+function ImageLightbox({ state, onClose, onStep }) {
+  useEffect(() => {
+    if (!state) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        onClose();
+      } else if (e.key === 'ArrowLeft' && state.images.length > 1) {
+        onStep(-1);
+      } else if (e.key === 'ArrowRight' && state.images.length > 1) {
+        onStep(1);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [state, onClose, onStep]);
+
+  if (!state) return null;
+  const { images, index } = state;
+  const src = images[index];
+  if (!src) return null;
+
+  return createPortal(
+    <div className="rem-lightbox" role="dialog" aria-modal="true" aria-label="Imagen del recordatorio" onClick={onClose}>
+      <button type="button" className="rem-lightbox__close" onClick={onClose} aria-label="Cerrar imagen">
+        <CloseIcon size={22} />
+      </button>
+      {images.length > 1 && (
+        <button
+          type="button"
+          className="rem-lightbox__nav rem-lightbox__nav--prev"
+          onClick={(e) => {
+            e.stopPropagation();
+            onStep(-1);
+          }}
+          aria-label="Imagen anterior"
+        >
+          ‹
+        </button>
+      )}
+      <img src={src} alt={`Imagen ${index + 1} de ${images.length}`} className="rem-lightbox__img" onClick={(e) => e.stopPropagation()} />
+      {images.length > 1 && (
+        <>
+          <button
+            type="button"
+            className="rem-lightbox__nav rem-lightbox__nav--next"
+            onClick={(e) => {
+              e.stopPropagation();
+              onStep(1);
+            }}
+            aria-label="Imagen siguiente"
+          >
+            ›
+          </button>
+          <span className="rem-lightbox__count">
+            {index + 1} / {images.length}
+          </span>
+        </>
+      )}
+    </div>,
+    document.body
+  );
 }
 
 function AlarmFields({ value, onChange, idPrefix }) {
@@ -49,18 +146,26 @@ function alarmDraft(alarm) {
   return { time: alarm?.time || defaultTime(), repeat: alarm?.repeat || 'once', date: alarm?.date || localDayKey() };
 }
 
-function ReminderCard({ reminder, company, agentName, expanded, onToggle, overlay }) {
+function ReminderCard({ reminder, company, agentName, expanded, onToggle, onPreview, overlay }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(reminder.text);
+  const [draft, setDraft] = useState(reminder.text || '');
   const [confirming, setConfirming] = useState(false);
   const [alarmOpen, setAlarmOpen] = useState(false);
   const [alarm, setAlarm] = useState(() => alarmDraft(reminder.alarm));
+  const [imgBusy, setImgBusy] = useState(false);
+  const [imgError, setImgError] = useState('');
+  const fileRef = useRef(null);
   const fieldId = useId();
   const currentIndex = STATUS_ORDER.indexOf(reminder.status);
+  const images = reminder.images || [];
 
   const saveText = async () => {
     const text = draft.trim();
-    if (text && text !== reminder.text) await updateReminder(reminder.id, { text }, agentName);
+    if (text !== (reminder.text || '') && (text || images.length)) {
+      await updateReminder(reminder.id, { text }, agentName);
+    } else {
+      setDraft(reminder.text || '');
+    }
     setEditing(false);
   };
 
@@ -75,6 +180,33 @@ function ReminderCard({ reminder, company, agentName, expanded, onToggle, overla
     if (next) updateReminder(reminder.id, { status: next }, agentName);
   };
 
+  const addCardImages = async (e) => {
+    const list = e.target.files;
+    if (!list?.length) return;
+    setImgBusy(true);
+    setImgError('');
+    try {
+      const { added, error } = await processImageFiles(list, images.length);
+      if (error) setImgError(error);
+      if (added.length) {
+        await updateReminder(reminder.id, { images: [...images, ...added].slice(0, MAX_REMINDER_IMAGES) }, agentName);
+      }
+    } finally {
+      e.target.value = '';
+      setImgBusy(false);
+    }
+  };
+
+  const removeCardImage = async (idx) => {
+    const nextImages = images.filter((_, i) => i !== idx);
+    if (!nextImages.length && !(reminder.text || '').trim()) {
+      setImgError('Agrega texto antes de quitar la única imagen, o borra el recordatorio.');
+      return;
+    }
+    setImgError('');
+    await updateReminder(reminder.id, { images: nextImages }, agentName);
+  };
+
   return (
     <div className={`rem-card${expanded ? ' is-open' : ''}${overlay ? ' is-overlay' : ''}`} style={{ '--co': company?.color_primary || 'var(--moon)' }}>
       <button type="button" className="rem-card__summary" onClick={onToggle} onKeyDown={(e) => e.stopPropagation()} aria-expanded={expanded}>
@@ -82,12 +214,26 @@ function ReminderCard({ reminder, company, agentName, expanded, onToggle, overla
           <span className="rem-card__company">{company ? shortCompanyName(company.name) : 'General'}</span>
           <span className="rem-card__time">{formatDateTime(reminder.created_at)}</span>
         </span>
-        <span className="rem-card__preview">{reminder.text}</span>
+        {reminder.text ? <span className="rem-card__preview">{reminder.text}</span> : <span className="rem-card__preview rem-card__preview--muted">Imagen adjunta</span>}
+        {images.length > 0 && (
+          <span className="rem-card__thumbs" aria-hidden="true">
+            {images.slice(0, 3).map((src, i) => (
+              <img key={i} src={src} alt="" className="rem-card__thumb" />
+            ))}
+            {images.length > 3 && <span className="rem-card__thumb-more">+{images.length - 3}</span>}
+          </span>
+        )}
         <span className="rem-card__badges">
           {reminder.alarm?.time && (
             <span className="rem-card__pill">
               <ClockIcon size={13} />
               {describeAlarm(reminder.alarm)}
+            </span>
+          )}
+          {images.length > 0 && (
+            <span className="rem-card__pill rem-card__pill--img">
+              <ImageIcon size={13} />
+              {images.length} {images.length === 1 ? 'imagen' : 'imágenes'}
             </span>
           )}
           <span className="rem-card__chev" aria-hidden="true" />
@@ -101,6 +247,7 @@ function ReminderCard({ reminder, company, agentName, expanded, onToggle, overla
               className="rem-card__edit"
               value={draft}
               autoFocus
+              placeholder="Escribe el texto del recordatorio…"
               onChange={(e) => setDraft(e.target.value)}
               onBlur={saveText}
               onKeyDown={(e) => {
@@ -109,16 +256,33 @@ function ReminderCard({ reminder, company, agentName, expanded, onToggle, overla
                   saveText();
                 }
                 if (e.key === 'Escape') {
-                  setDraft(reminder.text);
+                  setDraft(reminder.text || '');
                   setEditing(false);
                 }
               }}
             />
-          ) : (
+          ) : reminder.text ? (
             <p className="rem-card__text" onDoubleClick={() => setEditing(true)}>
               {reminder.text}
             </p>
+          ) : null}
+
+          {images.length > 0 && (
+            <div className="rem-card__gallery">
+              {images.map((src, idx) => (
+                <div key={idx} className="rem-card__photo">
+                  <button type="button" className="rem-card__photo-btn" onClick={() => onPreview?.(images, idx)} aria-label={`Ver imagen ${idx + 1} en grande`}>
+                    <img src={src} alt={`Adjunto ${idx + 1}`} />
+                  </button>
+                  <button type="button" className="rem-card__photo-del" onClick={() => removeCardImage(idx)} aria-label={`Quitar imagen ${idx + 1}`} title="Quitar imagen">
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
+
+          {imgError && <p className="rem-card__img-error">{imgError}</p>}
 
           {reminder.alarm?.time && !alarmOpen && (
             <button type="button" className="rem-card__alarm" onClick={() => setAlarmOpen(true)} title="Cambiar el aviso">
@@ -173,9 +337,24 @@ function ReminderCard({ reminder, company, agentName, expanded, onToggle, overla
                     {STATUS[STATUS_ORDER[currentIndex + 1]].label} →
                   </button>
                 )}
-                <button type="button" className="sf-chip" onClick={() => setEditing(true)}>
-                  Editar
+                <button
+                  type="button"
+                  className="sf-chip"
+                  onClick={() => {
+                    setDraft(reminder.text || '');
+                    setEditing(true);
+                  }}
+                >
+                  {reminder.text ? 'Editar' : 'Agregar texto'}
                 </button>
+                {images.length < MAX_REMINDER_IMAGES && (
+                  <>
+                    <button type="button" className="sf-chip" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+                      {imgBusy ? 'Subiendo…' : 'Subir imagen'}
+                    </button>
+                    <input ref={fileRef} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={addCardImages} />
+                  </>
+                )}
                 {!reminder.alarm?.time && !alarmOpen && (
                   <button
                     type="button"
@@ -262,6 +441,11 @@ export default function RemindersPage() {
   const { items, fromCache, error: syncError } = useReminders();
   const [filter, setFilter] = useState(null);
   const [text, setText] = useState('');
+  const [images, setImages] = useState([]);
+  const [imgBusy, setImgBusy] = useState(false);
+  const [imgError, setImgError] = useState('');
+  const [fileDrop, setFileDrop] = useState(false);
+  const [lightbox, setLightbox] = useState(null);
   const [newCompany, setNewCompany] = useState('');
   const [overrides, setOverrides] = useState({});
   const [dragCols, setDragCols] = useState(null);
@@ -269,22 +453,55 @@ export default function RemindersPage() {
   const [expanded, setExpanded] = useState(() => new Set());
   const [withAlarm, setWithAlarm] = useState(false);
   const [alarm, setAlarm] = useState(() => alarmDraft(null));
+  const composerFileRef = useRef(null);
   const id = useId();
   const agentName = user?.displayName || 'Agente';
 
   const visible = filter ? items.filter((r) => r.company_slug === filter) : items;
   const companyOf = (slug) => companies.find((c) => c.slug === slug);
 
+  const attachFiles = async (fileList) => {
+    if (!fileList?.length) return;
+    setImgBusy(true);
+    setImgError('');
+    try {
+      const { added, error } = await processImageFiles(fileList, images.length);
+      if (error) setImgError(error);
+      if (added.length) setImages((prev) => [...prev, ...added].slice(0, MAX_REMINDER_IMAGES));
+    } finally {
+      setImgBusy(false);
+    }
+  };
+
+  const onComposerFiles = async (e) => {
+    const list = e.target.files;
+    await attachFiles(list);
+    e.target.value = '';
+  };
+
+  const onComposerPaste = (e) => {
+    const pastedFiles = Array.from(e.clipboardData?.items || [])
+      .filter((it) => it.kind === 'file' && it.type.startsWith('image/'))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (!pastedFiles.length) return;
+    e.preventDefault();
+    attachFiles(pastedFiles);
+  };
+
   const add = async (e) => {
     e.preventDefault();
     const t = text.trim();
-    if (!t) return;
+    if ((!t && !images.length) || imgBusy) return;
     const nextAlarm = withAlarm ? buildAlarm(alarm) : null;
+    const nextImages = images;
     setText('');
+    setImages([]);
+    setImgError('');
     setWithAlarm(false);
     setAlarm(alarmDraft(null));
     if (nextAlarm) askNotificationPermission();
-    await createReminder(t, newCompany || filter, agentName, nextAlarm);
+    await createReminder(t, newCompany || filter, agentName, nextAlarm, nextImages);
   };
 
   const sensors = useSensors(
@@ -352,33 +569,77 @@ export default function RemindersPage() {
       return next;
     });
 
+  const openLightbox = (imgs, idx) => setLightbox({ images: imgs, index: idx });
+  const stepLightbox = (dir) =>
+    setLightbox((prev) => (prev ? { ...prev, index: (prev.index + dir + prev.images.length) % prev.images.length } : null));
+
   const activeReminder = activeId ? byId[activeId] : null;
 
   return (
     <div className="reminders">
       <div className="reminders__head">
         <h1 className="reminders__title">Recordatorios</h1>
-        <p className="reminders__sub">Compartidos con todo el equipo. Arrastra las tarjetas para ordenarlas o cambiarlas de columna, y tócalas para ver el detalle.</p>
+        <p className="reminders__sub">Compartidos con todo el equipo. Arrastra las tarjetas para ordenarlas o cambiarlas de columna, y tócalas para ver el detalle o las imágenes.</p>
       </div>
 
       <SyncNotice fromCache={fromCache} error={syncError} what="los recordatorios del equipo" />
 
       <CompanyTabs companies={companies} activeSlug={filter} onChange={setFilter} />
 
-      <form className="composer" onSubmit={add}>
+      <form
+        className={fileDrop ? 'composer is-drop' : 'composer'}
+        onSubmit={add}
+        onDragOver={(e) => {
+          if (Array.from(e.dataTransfer?.types || []).includes('Files')) {
+            e.preventDefault();
+            setFileDrop(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFileDrop(false);
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer?.files?.length) {
+            e.preventDefault();
+            setFileDrop(false);
+            attachFiles(e.dataTransfer.files);
+          }
+        }}
+      >
         <label htmlFor={`${id}-text`} className="sf-sr">
           Nuevo recordatorio
         </label>
         <textarea
           id={`${id}-text`}
           className="composer__text"
-          placeholder="Escribe un recordatorio para el equipo…"
+          placeholder="Escribe un recordatorio para el equipo… (también puedes pegar o arrastrar capturas aquí)"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={onComposerPaste}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) add(e);
           }}
         />
+        {images.length > 0 && (
+          <div className="composer__images">
+            {images.map((src, idx) => (
+              <div key={idx} className="composer__thumb">
+                <button type="button" className="composer__thumb-btn" onClick={() => openLightbox(images, idx)} aria-label={`Ver imagen adjunta ${idx + 1}`}>
+                  <img src={src} alt={`Adjunto ${idx + 1}`} />
+                </button>
+                <button
+                  type="button"
+                  className="composer__thumb-del"
+                  onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={`Quitar imagen ${idx + 1}`}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {imgError && <p className="composer__img-error">{imgError}</p>}
         <div className="composer__row">
           <label htmlFor={`${id}-company`} className="composer__label">
             Empresa
@@ -391,11 +652,21 @@ export default function RemindersPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={images.length ? 'composer__img-toggle has-images' : 'composer__img-toggle'}
+            disabled={imgBusy || images.length >= MAX_REMINDER_IMAGES}
+            onClick={() => composerFileRef.current?.click()}
+          >
+            <ImageIcon size={16} />
+            {imgBusy ? 'Procesando…' : images.length ? `Imágenes (${images.length}/${MAX_REMINDER_IMAGES})` : 'Subir imagen'}
+          </button>
+          <input ref={composerFileRef} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={onComposerFiles} />
           <button type="button" className="composer__alarm-toggle" aria-pressed={withAlarm} onClick={() => setWithAlarm((v) => !v)}>
             <ClockIcon size={16} />
             {withAlarm ? 'Con aviso' : 'Programar aviso'}
           </button>
-          <button type="submit" className="composer__add" disabled={!text.trim() || (withAlarm && !alarm.time)}>
+          <button type="submit" className="composer__add" disabled={(!text.trim() && !images.length) || imgBusy || (withAlarm && !alarm.time)}>
             Agregar
           </button>
         </div>
@@ -430,6 +701,7 @@ export default function RemindersPage() {
                   agentName={agentName}
                   expanded={expanded.has(r.id)}
                   onToggle={() => toggle(r.id)}
+                  onPreview={openLightbox}
                 />
               ))}
             </Column>
@@ -442,6 +714,8 @@ export default function RemindersPage() {
           document.body
         )}
       </DndContext>
+
+      <ImageLightbox state={lightbox} onClose={() => setLightbox(null)} onStep={stepLightbox} />
     </div>
   );
 }

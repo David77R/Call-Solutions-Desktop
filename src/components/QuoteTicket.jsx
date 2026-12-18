@@ -6,7 +6,7 @@ import ZonePicker from './ZonePicker';
 import { AlertIcon, CatIcon, ChatIcon, CheckIcon, CloseIcon, CoatIcon, CopyIcon, GemIcon, PawIcon, PinIcon, StarIcon, ToothIcon } from './Icons';
 import { gemFor, gemForRow } from '../lib/gems';
 import { coatDescriptions } from '../data/coats';
-import { getServiceDescription } from '../data/serviceDescriptions';
+import { getCatServiceDescription, getServiceDescription } from '../data/serviceDescriptions';
 import { breedCoat, isDentalCleaning, isDiscountEligible, itemKey, labelWithRange, parsePrice } from '../lib/search';
 import { isFavorite, toggleFavorite } from '../lib/favorites';
 import { buildBreedSuggestion, buildQuoteMessage, catEquivalent, hasBreedSuggestion } from '../lib/quoteMessage';
@@ -88,9 +88,14 @@ function FilledTicket({ item, descriptions, rows, breedFromQuery, lang, onLangCh
   const gem = isBundle ? gemFor(item.company_slug, option?.name) : gemForRow(item);
   const priceText = isBundle ? option?.price : item.price_display;
   const needsReview = isBundle ? option?.needs_review : item.needs_review;
-  const specialtyLabel = !isBundle && /raza especial|double-coated|special breed/i.test(item.category_name || '') ? (item.label || '').split(' - ')[0].split(' (')[0].trim() : '';
+  const specialtyLabel =
+    !isBundle && /raza especial|double-coated|special breed|doodles\/curly/i.test(item.category_name || '')
+      ? item.pill_label || (item.label || '').split(' - ')[0].split(' (')[0].trim()
+      : '';
   const serviceName = isBundle ? option?.name : item.is_cat ? catEquivalent(item, rows) : specialtyLabel || item.pill_label || item.category_name;
-  const description = getServiceDescription(descriptions, serviceName, item.company_slug, lang);
+  const description = item.is_cat
+    ? getCatServiceDescription(descriptions, item, serviceName, lang)
+    : getServiceDescription(descriptions, serviceName, item.company_slug, lang);
   const surchargeApplied = !isBundle && item.surcharge_amount_applied && item.original_price_display;
 
   const base = parsePrice(priceText);

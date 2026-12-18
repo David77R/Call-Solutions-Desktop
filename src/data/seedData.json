@@ -2067,6 +2067,293 @@
           ]
         }
       ]
+    },
+    {
+      "slug": "tpets",
+      "name": "T-Pets Grooming",
+      "color_primary": "#7DCDEE",
+      "color_secondary": "#053365",
+      "color_accent": "#C11218",
+      "logo": "tpets.png",
+      "notes": [
+        "Zona: Florida Central — Orlando, St. Cloud, Kissimmee, Clermont, The Villages, Winter Haven, Titusville y Melbourne (condados Orange, Osceola, Seminole, Lake, Polk, Sumter y Brevard)",
+        "Horario: Lunes a Domingo de 8:00 AM a 7:00 PM · Teléfono / WhatsApp: (407) 954-0254",
+        "Promoción Gran Apertura: 15% OFF en todos los servicios",
+        "Reservas online (MoeGo): https://booking.moego.pet/ol/landing?name=TPetsGrooming · Instagram: @tpetsgrooming",
+        "Full Groom Service se divide en Short-Haired (pelo corto) y Long-Haired (pelo largo); para Poodles, Bichon Frisés y mezclas Doodle/Poo aplica Doodles/Curly Coated Full Groom"
+      ],
+      "categories": [
+        {
+          "name": "Full Bath Service",
+          "pill_label": "Full Bath",
+          "items": [
+            {
+              "label": "Full Bath - Mini",
+              "price_display": "$50.00",
+              "needs_review": false,
+              "weight_min_lbs": 0.0,
+              "weight_max_lbs": 15.0
+            },
+            {
+              "label": "Full Bath - Small",
+              "price_display": "$70.00",
+              "needs_review": false,
+              "weight_min_lbs": 16.0,
+              "weight_max_lbs": 25.0
+            },
+            {
+              "label": "Full Bath - Medium",
+              "price_display": "$90.00",
+              "needs_review": false,
+              "weight_min_lbs": 26.0,
+              "weight_max_lbs": 45.0
+            },
+            {
+              "label": "Full Bath - Large",
+              "price_display": "$110.00",
+              "needs_review": false,
+              "weight_min_lbs": 46.0,
+              "weight_max_lbs": 65.0
+            },
+            {
+              "label": "Full Bath - Extra Large",
+              "price_display": "$130.00",
+              "needs_review": false,
+              "weight_min_lbs": 66.0,
+              "weight_max_lbs": 150.0
+            }
+          ]
+        },
+        {
+          "name": "Full Groom Service - Short-Haired",
+          "pill_label": "Short-Haired Full Groom",
+          "items": [
+            {
+              "label": "Short-Haired Full Groom - Mini",
+              "price_display": "$70.00",
+              "needs_review": false,
+              "coat": "corto_denso",
+              "weight_min_lbs": 0.0,
+              "weight_max_lbs": 15.0
+            },
+            {
+              "label": "Short-Haired Full Groom - Small",
+              "price_display": "$90.00",
+              "needs_review": false,
+              "coat": "corto_denso",
+              "weight_min_lbs": 16.0,
+              "weight_max_lbs": 25.0
+            },
+            {
+              "label": "Short-Haired Full Groom - Medium",
+              "price_display": "$110.00",
+              "needs_review": false,
+              "coat": "corto_denso",
+              "weight_min_lbs": 26.0,
+              "weight_max_lbs": 45.0
+            },
+            {
+              "label": "Short-Haired Full Groom - Large",
+              "price_display": "$130.00",
+              "needs_review": false,
+              "coat": "corto_denso",
+              "weight_min_lbs": 46.0,
+              "weight_max_lbs": 65.0
+            },
+            {
+              "label": "Short-Haired Full Groom - X Large",
+              "price_display": "$150.00",
+              "needs_review": false,
+              "coat": "corto_denso",
+              "weight_min_lbs": 66.0,
+              "weight_max_lbs": 150.0
+            }
+          ]
+        },
+        {
+          "name": "Full Groom Service - Long-Haired",
+          "pill_label": "Long-Haired Full Groom",
+          "items": [
+            {
+              "label": "Long-Haired Full Groom - Mini",
+              "price_display": "$80.00",
+              "needs_review": false,
+              "weight_min_lbs": 0.0,
+              "weight_max_lbs": 15.0
+            },
+            {
+              "label": "Long-Haired Full Groom - Small",
+              "price_display": "$100.00",
+              "needs_review": false,
+              "weight_min_lbs": 16.0,
+              "weight_max_lbs": 25.0
+            },
+            {
+              "label": "Long-Haired Full Groom - Medium",
+              "price_display": "$120.00",
+              "needs_review": false,
+              "weight_min_lbs": 26.0,
+              "weight_max_lbs": 45.0
+            },
+            {
+              "label": "Long-Haired Full Groom - Large",
+              "price_display": "$140.00",
+              "needs_review": false,
+              "weight_min_lbs": 46.0,
+              "weight_max_lbs": 65.0
+            },
+            {
+              "label": "Long-Haired Full Groom - X Large",
+              "price_display": "$160.00",
+              "needs_review": false,
+              "weight_min_lbs": 66.0,
+              "weight_max_lbs": 150.0
+            }
+          ]
+        },
+        {
+          "name": "Doodles/Curly Coated Full Groom",
+          "pill_label": "Doodles/Curly Coated Full Groom",
+          "items": [
+            {
+              "label": "Doodles/Curly Coated - Mini",
+              "price_display": "$100.00",
+              "needs_review": false,
+              "coat": "rizado",
+              "weight_min_lbs": 0.0,
+              "weight_max_lbs": 15.0
+            },
+            {
+              "label": "Doodles/Curly Coated - Small",
+              "price_display": "$120.00",
+              "needs_review": false,
+              "coat": "rizado",
+              "weight_min_lbs": 16.0,
+              "weight_max_lbs": 25.0
+            },
+            {
+              "label": "Doodles/Curly Coated - Medium",
+              "price_display": "$140.00",
+              "needs_review": false,
+              "coat": "rizado",
+              "weight_min_lbs": 26.0,
+              "weight_max_lbs": 45.0
+            },
+            {
+              "label": "Doodles/Curly Coated - Large",
+              "price_display": "$160.00",
+              "needs_review": false,
+              "coat": "rizado",
+              "weight_min_lbs": 46.0,
+              "weight_max_lbs": 65.0
+            },
+            {
+              "label": "Doodles/Curly Coated - X Large",
+              "price_display": "$180.00",
+              "needs_review": false,
+              "coat": "rizado",
+              "weight_min_lbs": 66.0,
+              "weight_max_lbs": 150.0
+            }
+          ]
+        },
+        {
+          "name": "Anesthesia-Free Deep Dental Cleaning",
+          "pill_label": "Deep Dental Cleaning",
+          "items": [
+            {
+              "label": "Deep Dental Cleaning - Small",
+              "price_display": "$150.00",
+              "needs_review": false,
+              "weight_min_lbs": 0.0,
+              "weight_max_lbs": 25.0
+            },
+            {
+              "label": "Deep Dental Cleaning - Medium",
+              "price_display": "$170.00",
+              "needs_review": false,
+              "weight_min_lbs": 26.0,
+              "weight_max_lbs": 45.0
+            },
+            {
+              "label": "Deep Dental Cleaning - Large",
+              "price_display": "$195.00",
+              "needs_review": false,
+              "weight_min_lbs": 46.0,
+              "weight_max_lbs": 150.0
+            }
+          ]
+        },
+        {
+          "name": "Cat Full Bath",
+          "pill_label": "Cat Full Bath",
+          "items": [
+            {
+              "label": "Cat Full Bath",
+              "price_display": "$100.00",
+              "needs_review": false,
+              "is_cat": true
+            }
+          ]
+        },
+        {
+          "name": "Cat Full Groom",
+          "pill_label": "Cat Full Groom",
+          "items": [
+            {
+              "label": "Cat Full Groom",
+              "price_display": "$150.00",
+              "needs_review": false,
+              "is_cat": true
+            }
+          ]
+        },
+        {
+          "name": "Add-ons",
+          "items": [
+            {
+              "label": "Special Handling (15 min)",
+              "price_display": "$20.00",
+              "needs_review": false
+            },
+            {
+              "label": "Flea Treatment (15 min)",
+              "price_display": "$20.00",
+              "needs_review": false
+            },
+            {
+              "label": "Moisturizing - Paw Pads and Nose (15 min)",
+              "price_display": "$20.00",
+              "needs_review": false
+            },
+            {
+              "label": "Face Mask (15 min)",
+              "price_display": "$20.00",
+              "needs_review": false
+            },
+            {
+              "label": "Nail Trimming (15 min)",
+              "price_display": "$30.00",
+              "needs_review": false
+            },
+            {
+              "label": "De-Shedding (30 min)",
+              "price_display": "$30.00",
+              "needs_review": false
+            },
+            {
+              "label": "De-Matting - Knots (30 min)",
+              "price_display": "$30.00",
+              "needs_review": false
+            },
+            {
+              "label": "Shave (30 min)",
+              "price_display": "$30.00",
+              "needs_review": false
+            }
+          ]
+        }
+      ]
     }
   ]
 }

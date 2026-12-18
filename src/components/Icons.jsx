@@ -1,6 +1,18 @@
-function Svg({ size = 18, children, ...rest }) {
+function Svg({ size = 18, children, style, ...rest }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={style ? { display: 'block', flexShrink: 0, ...style } : { display: 'block', flexShrink: 0 }}
+      {...rest}
+    >
       {children}
     </svg>
   );
@@ -72,8 +84,18 @@ export function PawIcon(props) {
 export function BellIcon(props) {
   return (
     <Svg {...props}>
-      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
-      <path d="M10 20.5a2 2 0 0 0 4 0" />
+      <path d="M6 15.5V11a6 6 0 0 1 12 0v4.5l1.5 2h-15z" />
+      <path d="M10.2 19.8a1.8 1.8 0 0 0 3.6 0" />
+    </Svg>
+  );
+}
+
+export function ImageIcon(props) {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" />
+      <circle cx="8.8" cy="9.5" r="1.5" />
+      <path d="m20.5 15.5-4.3-4.3a1.4 1.4 0 0 0-2 0L6.5 19.5" />
     </Svg>
   );
 }

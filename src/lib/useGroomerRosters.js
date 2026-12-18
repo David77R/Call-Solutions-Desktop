@@ -10,9 +10,10 @@ const FALLBACK = {
   tinis: ['Marianela', 'Herbert', 'Jorgett'],
   cutepaws: ['Raudel', 'George', 'Dians', 'Sergio'],
   floridaluxury: ['Armando'],
+  tpets: ['Carlos'],
 };
 
-const COMBINED_MESSAGES = { famous: true, cruzin: true, abbie: false, mayami: false, tinis: false, floridaluxury: false };
+const COMBINED_MESSAGES = { famous: true, cruzin: true, abbie: false, mayami: false, tinis: false, floridaluxury: false, tpets: false };
 
 export function isCombinedMessages(slug) {
   return COMBINED_MESSAGES[slug] ?? true;

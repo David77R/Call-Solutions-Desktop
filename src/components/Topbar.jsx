@@ -56,7 +56,10 @@ function BellMenu({ open, onClose, items, companies, agentName, onSeeAll }) {
                     {STATUS[r.status]?.label}
                   </span>
                 </div>
-                <p className="bell-menu__text">{r.text}</p>
+                <div className="bell-menu__content">
+                  {r.images?.[0] && <img src={r.images[0]} alt="" className="bell-menu__thumb" />}
+                  <p className="bell-menu__text">{r.text || 'Imagen adjunta'}</p>
+                </div>
                 <div className="bell-menu__foot">
                   <span>{formatDateTime(r.created_at)}</span>
                   <button type="button" className="sf-chip" onClick={() => updateReminder(r.id, { status: next }, agentName)}>
@@ -176,7 +179,9 @@ export default function Topbar() {
             aria-label={`Recordatorios, ${open.length} abiertos`}
             aria-expanded={bellOpen}
           >
-            <BellIcon key={ring} size={21} className={open.length ? 'topbar__bell is-ringing' : 'topbar__bell'} />
+            <span key={ring} className={ring > 0 ? 'topbar__bell is-ringing' : 'topbar__bell'} aria-hidden="true">
+              <BellIcon size={20} />
+            </span>
             {open.length > 0 && (
               <span key={open.length} className="topbar__badge">
                 {open.length}

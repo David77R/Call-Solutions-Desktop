@@ -67,10 +67,25 @@ const COMPANY_OPTIONS = {
     },
     full: { name: 'Diamond Full Grooming' },
   },
+  tpets: {
+    basicCat: /^full bath service/i,
+    fullCat: /short-haired/i,
+    longCat: /long-haired/i,
+    basic: {
+      name: 'Full Bath Service',
+      es: 'Baño completo y secado suave con aire, cepillado completo, corte y limado suave de uñas, redondeo de patitas, limpieza de oídos, limpieza sanitaria y colonia segura para mascotas',
+      en: 'Full bath & gentle air-dry, full brush-out, nail trimming & smooth grinding, neat paw rounding, ear cleaning, sanitary clean and pet-safe cologne',
+    },
+    full: {
+      name: 'Full Groom Service',
+      extraEs: '¡Todo lo del Full Bath Service + corte de pelo completo y cepillado de dientes!',
+      extraEn: 'Everything in the Full Bath Service + a full haircut and teeth brushing!',
+    },
+  },
 };
 
-const SIZE = /(mini|small|medium|large|extra large|xl)/i;
-const SIZE_ES = { mini: 'Mini', small: 'Pequeño', medium: 'Mediano', large: 'Grande', 'extra large': 'Extra grande', xl: 'Extra grande' };
+const SIZE = /(mini|small|medium|large|extra large|x large|xl)/i;
+const SIZE_ES = { mini: 'Mini', small: 'Pequeño', medium: 'Mediano', large: 'Grande', 'extra large': 'Extra grande', 'x large': 'Extra grande', xl: 'Extra grande' };
 
 const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2).replace(/\.00$/, '')}`;
 const priceOf = (display) => {
@@ -85,7 +100,7 @@ function sizeLabel(row) {
   return { name, range };
 }
 
-const SKIP = /raza|breed|especial|special|double|dental|gato|cat\b/i;
+const SKIP = /raza|breed|especial|special|double|doodle|curly|dental|gato|cat\b/i;
 const catMatches = (r, re) => [r.original_category_name, r.category_name].some((c) => c && re.test(c.trim()) && !SKIP.test(c));
 const byWeight = (a, b) => (a.weight_min_lbs ?? 0) - (b.weight_min_lbs ?? 0);
 
@@ -107,11 +122,13 @@ export function groomingSizes(rows, slug) {
 
   const pick = (re) => (re ? own.filter((r) => catMatches(r, re) && r.weight_min_lbs != null).sort(byWeight) : []);
   const fullRows = pick(cfg.fullCat);
+  const longRows = pick(cfg.longCat);
   const basicRows = pick(cfg.basicCat);
-  const base = fullRows.length ? fullRows : basicRows;
+  const base = basicRows.length ? basicRows : fullRows;
   return base.map((r, i) => ({
     ...sizeLabel(r),
     full: fullRows[i] ? priceOf(fullRows[i].price_display) : null,
+    long: longRows[i] ? priceOf(longRows[i].price_display) : null,
     basic: basicRows[i] ? priceOf(basicRows[i].price_display) : null,
   }));
 }
@@ -136,10 +153,17 @@ export function buildGroomingOptions(slug, sizes, sizeIndex, lang) {
   };
 
   const basicPrice = cfg.basic ? priceText('basic') : null;
-  const fullPrice = priceText('full');
+  const longPrice = cfg.longCat && !fromPrices ? priceText('long') : null;
+  const rawFull = priceText('full');
+  const fullPrice =
+    rawFull && longPrice
+      ? en
+        ? `${rawFull} (short-haired) / ${longPrice} (long-haired)`
+        : `${rawFull} (pelo corto) / ${longPrice} (pelo largo)`
+      : rawFull;
   const forPrice = (p) => {
     if (!p) return '';
-    if (fromPrices) return en ? ` ${p.charAt(0).toUpperCase()}${p.slice(1)}.` : ` ${p.charAt(0).toUpperCase()}${p.slice(1)}.`;
+    if (fromPrices) return ` ${p.charAt(0).toUpperCase()}${p.slice(1)}.`;
     return en ? ` For ${p}!` : ` ¡Por ${p}!`;
   };
 
@@ -151,6 +175,9 @@ export function buildGroomingOptions(slug, sizes, sizeIndex, lang) {
   }
 
   const basicDesc = cfg.basic[lang] || cfg.basic.es;
+  const fullExtra = en
+    ? cfg.full.extraEn || `Everything in the ${cfg.basic.name} + a haircut or deshedding!`
+    : cfg.full.extraEs || `¡Todo lo del ${cfg.basic.name} + corte de pelo o deslanado!`;
   const basicMark = cfg.gems ? '💎' : '🫧';
   const fullMark = cfg.gems ? '💎' : '✂️';
   const lines = en
@@ -159,14 +186,14 @@ export function buildGroomingOptions(slug, sizes, sizeIndex, lang) {
         '',
         `${basicMark} ${cfg.basic.name.toUpperCase()}: ${basicDesc}.${forPrice(basicPrice)}`,
         '',
-        `${fullMark} ${cfg.full.name.toUpperCase()}: Everything in the ${cfg.basic.name} + a haircut or deshedding!${forPrice(fullPrice)}`,
+        `${fullMark} ${cfg.full.name.toUpperCase()}: ${fullExtra}${forPrice(fullPrice)}`,
       ]
     : [
         'Tenemos dos opciones de grooming para su mascota:',
         '',
         `${basicMark} ${cfg.basic.name.toUpperCase()}: ${basicDesc}.${forPrice(basicPrice)}`,
         '',
-        `${fullMark} ${cfg.full.name.toUpperCase()}: ¡Todo lo del ${cfg.basic.name} + corte de pelo o deslanado!${forPrice(fullPrice)}`,
+        `${fullMark} ${cfg.full.name.toUpperCase()}: ${fullExtra}${forPrice(fullPrice)}`,
       ];
   return lines.join('\n');
 }

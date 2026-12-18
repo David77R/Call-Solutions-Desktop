@@ -101,6 +101,8 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
+  overflow: hidden;
+  backface-visibility: hidden;
   background: rgba(127, 151, 232, 0.08);
   color: var(--moon);
   transition:

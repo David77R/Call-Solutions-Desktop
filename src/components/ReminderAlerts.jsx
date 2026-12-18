@@ -34,8 +34,15 @@ function AlertCard({ entry, company, onDone, onProgress, onSnooze, onDismiss, on
           {company ? ` · ${shortCompanyName(company.name)}` : ''}
         </span>
         <p id={`ralert-${reminder.id}`} className="ralert__text">
-          {reminder.text}
+          {reminder.text || 'Imagen adjunta'}
         </p>
+        {reminder.images?.length > 0 && (
+          <div className="ralert__thumbs">
+            {reminder.images.slice(0, 3).map((src, i) => (
+              <img key={i} src={src} alt="" className="ralert__thumb" />
+            ))}
+          </div>
+        )}
         <span className="ralert__meta">Creado por {reminder.created_by}</span>
         <div className="ralert__actions">
           <button type="button" className="ralert__btn ralert__btn--main" onClick={onDone}>
@@ -86,7 +93,10 @@ export default function ReminderAlerts() {
     window.dispatchEvent(new Event('ccs-reminder-ring'));
     if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       fresh.forEach(({ reminder }) => {
-        const n = new Notification(`Recordatorio de las ${formatClock(reminder.alarm.time)}`, { body: reminder.text, tag: `reminder-${reminder.id}` });
+        const n = new Notification(`Recordatorio de las ${formatClock(reminder.alarm.time)}`, {
+          body: reminder.text || 'Imagen adjunta en el recordatorio',
+          tag: `reminder-${reminder.id}`,
+        });
         n.onclick = () => {
           window.focus();
           n.close();

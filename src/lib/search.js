@@ -325,6 +325,8 @@ const MIN_BREED_TEXT = 3;
 const EXTRA_CATEGORY = /adicional|add-on/i;
 const MIXED_BREED = /^mixed breed/i;
 
+const CURLY_BREED = (b) => b.coat === 'rizado' || /doodle|poodle|bichon|poo\b/i.test(b.breed);
+
 const SPECIALTY_PACKAGES = [
   { category: /raza especial.*(aussie|collie)/i, fits: (b) => /australian shepherd|collie/.test(b.breed), specific: true },
   { category: /raza especial.*husky/i, fits: (b) => b.coat === 'doble_capa' },
@@ -332,6 +334,7 @@ const SPECIALTY_PACKAGES = [
   { category: /raza especial.*cavalier/i, fits: (b) => /cavalier/.test(b.breed) },
   { category: /raza especial.*cocker/i, fits: (b) => /cocker|spaniel/.test(b.breed) },
   { category: /double-coated/i, fits: (b) => b.coat === 'doble_capa' },
+  { category: /doodles\/curly/i, fits: CURLY_BREED },
 ];
 
 function specialtyFor(row) {
@@ -351,14 +354,24 @@ function breedFromCatalog(textResults) {
 
 const SPECIALTY_COMPANIONS = {
   cutepaws: (r, breed) => breed.coat === 'doble_capa' && /^full grooming$/i.test(r.category_name || '') && /extra large/i.test(r.label || ''),
+  tpets: (r, breed) => CURLY_BREED(breed) && /^full bath service$/i.test(r.category_name || ''),
 };
 
 const isCompanion = (r, breed) => !!SPECIALTY_COMPANIONS[r.company_slug]?.(r, breed);
+
+function coatFitsCategory(row, breed) {
+  if (!breed?.coat) return true;
+  const cat = row.category_name || '';
+  if (/short-haired/i.test(cat)) return breed.coat === 'corto_denso';
+  if (/long-haired/i.test(cat)) return breed.coat !== 'corto_denso' && !CURLY_BREED(breed);
+  return true;
+}
 
 function packagesForBreed(rows, breed) {
   const usable = rows.filter((r) => {
     if (EXTRA_CATEGORY.test(r.category_name)) return false;
     if (isBreedCategory(r.category_name)) return MIXED_BREED.test(r.label);
+    if (!coatFitsCategory(r, breed)) return false;
     const specialty = specialtyFor(r);
     return !specialty || specialty.fits(breed);
   });
@@ -416,12 +429,14 @@ export function isDiscountEligible(item) {
   const cat = lower(item.category_name);
   if (item.company_slug === 'famous') return cat.includes('dental');
   if (item.company_slug === 'tinis') return !cat.includes('adicional');
+  if (item.company_slug === 'tpets') return !cat.includes('adicional') && !cat.includes('add-on');
   if (item.company_slug === 'cruzin') return cat.includes('dental') || cat.includes('smile') || cat.includes('placa');
   return false;
 }
 
 const SIZE_WORDS = [
   ['extra large', 'Extra Large'],
+  ['x large', 'Extra Large'],
   ['xl', 'Extra Large'],
   ['large', 'Large'],
   ['medium', 'Medium'],
